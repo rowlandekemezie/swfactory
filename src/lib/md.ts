@@ -1,4 +1,12 @@
 import { esc } from "./html.ts";
+import { icon } from "./icons.ts";
+
+const CALLOUT_ICON: Record<string, string> = {
+  note: icon("info", 15),
+  tip: icon("bulb", 15),
+  warning: icon("alert", 15),
+  "rule-of-thumb": icon("ruler", 15),
+};
 
 /**
  * A deliberately small markdown renderer for our own content. Supports:
@@ -93,7 +101,7 @@ export const renderMarkdown = (src: string, o: MdOptions = {}): { html: string; 
       i++;
       const code = buf.join("\n");
       out.push(
-        `<figure class="code"><figcaption><span>${esc(lang)}</span><button class="copy" data-copy type="button">copy</button></figcaption><pre><code data-lang="${esc(lang)}">${highlight(code, lang)}</code></pre></figure>`,
+        `<figure class="code"><figcaption>${lang === "text" ? "" : `<span>${esc(lang)}</span>`}<button class="copy" data-copy type="button">Copy</button></figcaption><pre><code data-lang="${esc(lang)}">${highlight(code, lang)}</code></pre></figure>`,
       );
       continue;
     }
@@ -135,8 +143,11 @@ export const renderMarkdown = (src: string, o: MdOptions = {}): { html: string; 
       const buf: string[] = [];
       while (i < lines.length && lines[i]!.trim().startsWith(">")) buf.push(lines[i++]!.trim().replace(/^>\s?/, ""));
       const body = buf.join(" ");
-      const kind = /^\*\*(Tip|Warning|Rule of thumb|Note)/i.exec(body)?.[1]?.toLowerCase().replace(/\s+/g, "-") ?? "note";
-      out.push(`<blockquote class="callout ${kind}">${inline(body, o)}</blockquote>`);
+      const m = /^\*\*(Tip|Warning|Rule of thumb|Note)\s*[:.]?\s*\*\*\s*[:.]?\s*/i.exec(body);
+      const label = m ? m[1]![0]!.toUpperCase() + m[1]!.slice(1).toLowerCase() : "Note";
+      const kind = label.toLowerCase().replace(/\s+/g, "-");
+      const rest = m ? body.slice(m[0].length) : body;
+      out.push(`<aside class="callout ${kind}" role="note"><p class="callout-k">${CALLOUT_ICON[kind] ?? CALLOUT_ICON.note}${esc(label)}</p><p>${inline(rest, o)}</p></aside>`);
       continue;
     }
     if (!t) {

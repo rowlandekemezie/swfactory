@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { classify, factoryScore, isRelevant } from "../src/domain/classify.ts";
 import { refine } from "../src/ingest/pipeline.ts";
-import { arxivId, canonicalUrl, parseArxiv, parseFeed, parseGithubReleases, parseHn, releaseTitle } from "../src/ingest/sources.ts";
+import { arxivId, canonicalUrl, parseArxiv, parseFeed, parseGithubReleases, parseHn, releaseSummary, releaseTitle } from "../src/ingest/sources.ts";
 import { decodeEntities, stripHtml } from "../src/ingest/xml.ts";
 
 const ARXIV = `<?xml version="1.0" encoding="UTF-8"?>
@@ -131,4 +131,32 @@ describe("classification & ranking", () => {
     expect(factoryScore({ ...base, publishedAt: now }, now)).toBeGreaterThan(factoryScore({ ...base, publishedAt: now - 30 * 864e5 }, now));
   });
   test("canonicalUrl drops fragments and utm", () => expect(canonicalUrl("https://a.dev/x/?utm_medium=y&q=1#top")).toBe("https://a.dev/x/?q=1"));
+});
+
+describe("releaseSummary", () => {
+  test("keeps the substance of a GitHub changelog and drops credits and noise", () => {
+    const body = `<h2>What's Changed</h2><h3>Features</h3><ul>
+<li>feat(automations): select multiple events with searchable provider labels by <a href="https://github.com/ak684">@ak684</a> in <a href="https://github.com/x/y/pull/19462">#19462</a></li>
+<li>fix(settings): stop combobox chevron from covering clear button by @alaettin10 in https://github.com/x/y/pull/20133</li>
+<li>chore(deps-dev): bump @types/react from 19.3.2 to 19.3.3 by @dependabot[bot] in #20240</li>
+<li>@newperson made their first contribution in #20001</li></ul>
+<p><strong>Full Changelog</strong>: https://github.com/x/y/compare/1.48.0...1.49.0</p>`;
+    expect(releaseSummary(body)).toBe("Select multiple events with searchable provider labels. Stop combobox chevron from covering clear button.");
+  });
+  test("falls back to plain text when there are no bullets", () => {
+    expect(releaseSummary("<p>Bug fixes and performance improvements.</p><p>Full Changelog: https://x/compare/a...b</p>")).toBe("Bug fixes and performance improvements.");
+  });
+});
+
+describe("releaseSummary: changesets", () => {
+  test("keeps the change, drops credits, hashes and dependency bumps", () => {
+    const html = `<h3>Patch Changes</h3><ul>
+      <li><a href="#">#11608</a> <a href="#"><code>abc1234</code></a> Thanks <a href="#">@someone</a>! - Fix Stream.timeout when the upstream never emits.</li>
+      <li>Updated dependencies [<a href="#"><code>137488f</code></a>]:<ul><li>effect@4.2.1</li></ul></li>
+    </ul>`;
+    expect(releaseSummary(html)).toBe("Fix Stream.timeout when the upstream never emits.");
+  });
+  test("a release of only credits has no summary", () => {
+    expect(releaseSummary(`<ul><li>@alice for #10970.</li><li>@bob for #11520, #11613.</li></ul>`)).toBe("");
+  });
 });

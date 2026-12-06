@@ -111,15 +111,17 @@ export const manifest = () =>
     description: SITE.tagline,
     start_url: "/",
     display: "standalone",
-    background_color: "#0a0c0e",
-    theme_color: "#0a0c0e",
+    background_color: "#fdfdfc",
+    theme_color: "#fdfdfc",
     icons: [{ src: "/og.svg", sizes: "any", type: "image/svg+xml" }],
   });
 
 export const ogSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-<rect width="1200" height="630" fill="#0a0c0e"/>
-<g stroke="#1b2127">${Array.from({ length: 25 }, (_, i) => `<path d="M${i * 50} 0V630"/>`).join("")}${Array.from({ length: 13 }, (_, i) => `<path d="M0 ${i * 50}H1200"/>`).join("")}</g>
-<path d="M110 400h90v-120l90 60v-60l90 60V220h90v180" fill="none" stroke="#ffb020" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="110" y="500" font-family="ui-monospace,Menlo,monospace" font-size="64" font-weight="700" fill="#e8eaed">sw<tspan fill="#ffb020">factory</tspan></text>
-<text x="110" y="555" font-family="ui-sans-serif,system-ui,sans-serif" font-size="30" fill="#aab3bd">The software factory, shipped daily. Harness engineering news + lessons.</text>
+<rect width="1200" height="630" fill="#fdfdfc"/>
+<g transform="translate(96 92)"><rect x=".75" y=".75" width="46.5" height="46.5" rx="11" fill="#121211"/><path d="M11 35h8v-8h8v-8h11" fill="none" stroke="#fdfdfc" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="162" y="127" font-family="-apple-system,'Segoe UI',system-ui,sans-serif" font-size="30" font-weight="650" letter-spacing="-0.6" fill="#121211">swfactory</text>
+<text x="96" y="352" font-family="Newsreader,Georgia,'Times New Roman',serif" font-size="104" font-weight="500" letter-spacing="-3" fill="#121211">The software factory,</text>
+<text x="96" y="462" font-family="Newsreader,Georgia,'Times New Roman',serif" font-size="104" font-weight="500" letter-spacing="-3" fill="#121211">shipped daily.</text>
+<path d="M96 530H1104" stroke="#ebebe8" stroke-width="2"/>
+<text x="96" y="575" font-family="-apple-system,'Segoe UI',system-ui,sans-serif" font-size="26" fill="#82827c">Harness engineering news, papers and hands-on lessons</text>
 </svg>`;

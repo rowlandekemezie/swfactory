@@ -137,7 +137,8 @@ export const makeItems = (db: QueryDatabaseClient) => {
                      points      = coalesce(excluded.points, items.points),
                      comments    = coalesce(excluded.comments, items.comments),
                      discuss_url = coalesce(excluded.discuss_url, items.discuss_url),
-                     summary     = CASE WHEN items.summary = '' THEN excluded.summary ELSE items.summary END,
+                     summary     = CASE WHEN items.summary = '' OR items.kind = 'release' THEN excluded.summary ELSE items.summary END,
+                     author      = CASE WHEN items.kind = 'release' THEN excluded.author ELSE items.author END,
                      relevance   = max(items.relevance, excluded.relevance),
                      tags        = CASE WHEN length(excluded.tags) > length(items.tags) THEN excluded.tags ELSE items.tags END`,
                 )

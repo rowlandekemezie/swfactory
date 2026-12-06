@@ -1,3 +1,4 @@
+import { icon } from "../src/lib/icons.ts";
 /* Lesson widgets. Each mounts into a server-rendered .widget panel. */
 const h = (tag: string, attrs: Record<string, string> = {}, html = "") => {
   const el = document.createElement(tag);
@@ -30,14 +31,14 @@ function contextBudget(el: HTMLElement) {
       ${slider("cb-turns", "Turns so far", 0, 120, 1, 30, "")}
       ${slider("cb-rag", "Retrieved docs / files", 0, 120, 1, 24, "k")}
     </div>
-    <div class="field"><span class="lbl"><span>Compaction</span></span><div class="toggles" role="radiogroup">
-      <label><input type="radio" name="cb-c" value="none" checked>none</label>
-      <label><input type="radio" name="cb-c" value="sum">summarize old turns at 80%</label>
-      <label><input type="radio" name="cb-c" value="slide">sliding window (last 12 turns)</label>
+    <div class="field"><span class="lbl"><span>Compaction</span></span><div class="choice" role="radiogroup">
+      <label><input type="radio" name="cb-c" value="none" checked>None</label>
+      <label><input type="radio" name="cb-c" value="sum">Summarize at 80%</label>
+      <label><input type="radio" name="cb-c" value="slide">Last 12 turns</label>
     </div></div>
-    <div class="ctxbar" aria-label="Context usage"><span data-k="sys" style="background:var(--violet)"></span><span data-k="tools" style="background:var(--cyan)"></span><span data-k="sum" style="background:var(--amber)"></span><span data-k="hist" style="background:var(--lime)"></span><span data-k="rag" style="background:var(--rose)"></span><i class="lim" style="left:80%"></i></div>
-    <div class="legend"><span><i style="background:var(--violet)"></i>system</span><span><i style="background:var(--cyan)"></i>tools</span><span><i style="background:var(--amber)"></i>summary</span><span><i style="background:var(--lime)"></i>history</span><span><i style="background:var(--rose)"></i>retrieved</span><span><i style="background:var(--rose);width:2px"></i>80% soft limit</span></div>
-    <div class="bigstat"><div><b data-o="used">—</b><span>tokens used</span></div><div><b data-o="free">—</b><span>headroom</span></div><div><b data-o="turns">—</b><span>turns until full</span></div><div><b data-o="state">—</b><span>status</span></div></div>`,
+    <div class="ctxbar" role="img" aria-label="Context usage by component"><span data-k="sys" style="background:var(--s1)"></span><span data-k="tools" style="background:var(--s2)"></span><span data-k="sum" style="background:var(--s3)"></span><span data-k="hist" style="background:var(--s4)"></span><span data-k="rag" style="background:var(--s5)"></span><i class="lim" style="left:80%"></i></div>
+    <div class="legend"><span><i style="background:var(--s1)"></i>System</span><span><i style="background:var(--s2)"></i>Tools</span><span><i style="background:var(--s3)"></i>Summary</span><span><i style="background:var(--s4)"></i>History</span><span><i style="background:var(--s5)"></i>Retrieved</span><span><i style="background:var(--ink);width:2px;border-radius:1px"></i>80% soft limit</span></div>
+    <div class="bigstat"><div><b data-o="used">—</b><span>Tokens used</span></div><div><b data-o="free">—</b><span>Headroom</span></div><div><b data-o="turns">—</b><span>Turns until full</span></div><div><b data-o="state">—</b><span>Status</span></div></div>`,
   );
   el.append(body);
   const v = (id: string) => Number((body.querySelector(`#${id}`) as HTMLInputElement).value);
@@ -70,8 +71,8 @@ function contextBudget(el: HTMLElement) {
     const left = mode === "slide" ? Infinity : Math.floor((win - used) / Math.max(1, per * (mode === "sum" ? 0.3 : 1)));
     set("turns", left === Infinity ? "∞" : left < 0 ? "0" : String(left));
     const st = body.querySelector('[data-o="state"]') as HTMLElement;
-    st.textContent = used > win ? "overflow" : used > win * 0.8 ? "pressure" : "healthy";
-    st.style.color = used > win ? "var(--rose)" : used > win * 0.8 ? "var(--amber)" : "var(--lime)";
+    const [cls, label] = used > win ? ["crit", "Overflow"] : used > win * 0.8 ? ["warn", "Pressure"] : ["good", "Healthy"];
+    st.innerHTML = `<span style="display:inline-flex;align-items:center;gap:8px"><i class="dot ${cls}" style="width:9px;height:9px"></i>${label}</span>`;
   };
   body.addEventListener("input", update);
   update();
@@ -95,7 +96,7 @@ function agentLoop(el: HTMLElement) {
     "div",
     {},
     `<div class="loop-ring">${PH.map((p) => `<div data-p="${p}">${p}</div>`).join("")}</div><div class="loop-log" aria-live="polite"></div>
-    <div class="btns" style="margin-top:12px"><button class="btn pri" type="button" data-a="step">Step ▸</button><button class="btn" type="button" data-a="play">Play</button><button class="btn" type="button" data-a="reset">Reset</button><span class="mono muted" style="font-size:12px;align-self:center" data-turn>turn 0/${SCRIPT.length}</span></div>`,
+    <div class="btns" style="margin-top:14px"><button class="btn pri sm" type="button" data-a="step">${icon("step", 14)}<span>Step</span></button><button class="btn sm" type="button" data-a="play">${icon("play", 13)}<span>Play</span></button><button class="btn ghost sm" type="button" data-a="reset">${icon("reset", 14)}<span>Reset</span></button><span class="muted" style="font-size:12.5px;margin-left:auto;font-variant-numeric:tabular-nums" data-turn>Turn 0 of ${SCRIPT.length}</span></div>`,
   );
   el.append(body);
   const log = body.querySelector(".loop-log") as HTMLElement;
@@ -104,11 +105,14 @@ function agentLoop(el: HTMLElement) {
   const paint = () => {
     const cur = SCRIPT[i - 1];
     body.querySelectorAll<HTMLElement>("[data-p]").forEach((d, n) => d.classList.toggle("on", !!cur && cur[0] === n));
-    log.textContent = SCRIPT.slice(0, i)
-      .map(([, t]) => t)
-      .join("\n");
+    log.classList.toggle("idle", i === 0);
+    log.textContent = i
+      ? SCRIPT.slice(0, i)
+          .map(([, t]) => t)
+          .join("\n")
+      : "Press Step to run turn 1, or Play to watch the whole loop.";
     log.scrollTop = log.scrollHeight;
-    (body.querySelector("[data-turn]") as HTMLElement).textContent = `turn ${i}/${SCRIPT.length}${i === SCRIPT.length ? " · done" : ""}`;
+    (body.querySelector("[data-turn]") as HTMLElement).textContent = `Turn ${i} of ${SCRIPT.length}${i === SCRIPT.length ? " · done" : ""}`;
   };
   const step = () => {
     if (i < SCRIPT.length) i++;
@@ -118,7 +122,7 @@ function agentLoop(el: HTMLElement) {
   const stop = () => {
     clearInterval(timer);
     timer = 0;
-    (body.querySelector('[data-a="play"]') as HTMLElement).textContent = "Play";
+    (body.querySelector('[data-a="play"]') as HTMLElement).innerHTML = `${icon("play", 13)}<span>Play</span>`;
   };
   body.addEventListener("click", (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>("[data-a]")?.dataset.a;
@@ -127,7 +131,7 @@ function agentLoop(el: HTMLElement) {
     if (a === "play") {
       if (timer) return stop();
       if (i >= SCRIPT.length) i = 0;
-      (body.querySelector('[data-a="play"]') as HTMLElement).textContent = "Pause";
+      (body.querySelector('[data-a="play"]') as HTMLElement).innerHTML = `${icon("pause", 14)}<span>Pause</span>`;
       timer = window.setInterval(step, 900);
     }
   });
@@ -140,9 +144,12 @@ function passAtK(el: HTMLElement) {
     "div",
     {},
     `<div class="widget-grid">${slider("pk-p", "Per-attempt success p", 0.01, 0.99, 0.01, 0.6)}${slider("pk-k", "Attempts k", 1, 20, 1, 5)}</div>
-    <div class="bigstat"><div><b data-o="at" style="color:var(--lime)">—</b><span>pass@k — any attempt passes</span></div><div><b data-o="hat" style="color:var(--rose)">—</b><span>pass^k — every attempt passes</span></div><div><b data-o="gap">—</b><span>the reliability gap</span></div></div>
-    <svg class="chart" viewBox="0 0 400 140" preserveAspectRatio="none" aria-label="pass@k and pass^k as k grows"><g data-g></g></svg>
-    <div class="legend"><span><i style="background:var(--lime)"></i>pass@k</span><span><i style="background:var(--rose)"></i>pass^k</span><span>x: k = 1…20</span></div>`,
+    <div class="bigstat"><div><b data-o="at">—</b><span><i class="dot" style="background:var(--s1);margin-right:6px"></i>pass@k: any attempt passes</span></div><div><b data-o="hat">—</b><span><i class="dot" style="background:var(--s2);margin-right:6px"></i>pass^k: every attempt passes</span></div><div><b data-o="gap">—</b><span>The reliability gap</span></div></div>
+    <div class="pk" role="img" aria-label="pass@k and pass^k as k grows from 1 to 20">
+      <div class="pk-y" aria-hidden="true"><span style="top:0%">100%</span><span style="top:50%">50%</span><span style="top:100%">0%</span></div>
+      <div class="pk-plot"><svg viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true"><g data-g></g></svg><i class="pk-dot" data-dot="at" style="background:var(--s1)"></i><i class="pk-dot" data-dot="hat" style="background:var(--s2)"></i></div>
+      <div class="pk-x" aria-hidden="true"><span>k = 1</span><span>10</span><span>20</span></div>
+    </div>`,
   );
   el.append(body);
   const update = () => {
@@ -156,13 +163,24 @@ function passAtK(el: HTMLElement) {
     (body.querySelector('[data-o="at"]') as HTMLElement).textContent = pct(at);
     (body.querySelector('[data-o="hat"]') as HTMLElement).textContent = pct(hat);
     (body.querySelector('[data-o="gap"]') as HTMLElement).textContent = `${((at - hat) * 100).toFixed(0)} pts`;
+    const fAt = (kk: number) => 1 - Math.pow(1 - p, kk);
+    const fHat = (kk: number) => Math.pow(p, kk);
     const line = (f: (k: number) => number, c: string) =>
-      `<polyline fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke" points="${Array.from({ length: 20 }, (_, i) => `${(i / 19) * 400},${135 - f(i + 1) * 130}`).join(" ")}"/>`;
+      `<polyline fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${Array.from({ length: 20 }, (_, i) => `${(i / 19) * 400},${100 - f(i + 1) * 100}`).join(" ")}"/>`;
+    const grid = [0, 50, 100].map((y) => `<line x1="0" x2="400" y1="${y}" y2="${y}" stroke="${y === 100 ? "var(--line-2)" : "var(--line)"}" vector-effect="non-scaling-stroke"/>`).join("");
     const x = ((k - 1) / 19) * 400;
     (body.querySelector("[data-g]") as SVGGElement).innerHTML =
-      `<line x1="0" x2="400" y1="135" y2="135" stroke="var(--line)"/><line x1="${x}" x2="${x}" y1="0" y2="140" stroke="var(--ink-3)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` +
-      line((kk) => 1 - Math.pow(1 - p, kk), "var(--lime)") +
-      line((kk) => Math.pow(p, kk), "var(--rose)");
+      grid +
+      `<line x1="${x}" x2="${x}" y1="0" y2="100" stroke="var(--ink-4)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` +
+      line(fAt, "var(--s1)") +
+      line(fHat, "var(--s2)");
+    const place = (key: string, v: number) => {
+      const d = body.querySelector<HTMLElement>(`[data-dot="${key}"]`)!;
+      d.style.left = `${((k - 1) / 19) * 100}%`;
+      d.style.top = `${(1 - v) * 100}%`;
+    };
+    place("at", fAt(k));
+    place("hat", fHat(k));
   };
   body.addEventListener("input", update);
   update();

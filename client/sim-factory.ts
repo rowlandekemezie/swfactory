@@ -1,3 +1,4 @@
+import { icon } from "../src/lib/icons.ts";
 /*
  * Factory floor — an animated queueing model of a software factory.
  * spec → build → verify (CI) → review → ship, with rework loops.
@@ -43,41 +44,55 @@ export const mount = (root: HTMLElement) => {
   const slider = (k: keyof Params, label: string, min: number, max: number, step: number, fmt = (v: number) => String(v)) =>
     `<div class="field"><label for="ff-${k}"><span>${label}</span><output data-o="${k}">${fmt(p[k] as number)}</output></label><input id="ff-${k}" data-p="${k}" type="range" min="${min}" max="${max}" step="${step}" value="${p[k]}"></div>`;
   root.innerHTML = `<div class="sim">
-  <div class="panel sim-controls" data-form>
-    <div class="field"><span class="lbl"><span>Presets</span></span><div class="toggles">
-      <label><input type="radio" name="preset" value="copilot">copilot era</label><label><input type="radio" name="preset" value="flood">agent flood</label><label><input type="radio" name="preset" value="factory" checked>balanced factory</label></div></div>
+  <div class="sim-controls" data-form>
+    <div class="field"><span class="lbl"><span>Preset</span></span><div class="choice" role="radiogroup">
+      <label><input type="radio" name="preset" value="copilot">Copilot era</label><label><input type="radio" name="preset" value="flood">Agent flood</label><label><input type="radio" name="preset" value="factory" checked>Balanced</label></div></div>
     ${slider("arrivals", "Work arriving / day", 1, 60, 1)}
     ${slider("agents", "Agent builders", 0, 30, 1)}
     ${slider("humans", "Human builders", 0, 10, 1)}
     ${slider("coverage", "CI catch rate", 0, 0.98, 0.01, (v) => `${Math.round(v * 100)}%`)}
     ${slider("reviewers", "Human reviewers", 1, 10, 1)}
-    <div class="field"><span class="lbl"><span>Review</span></span><div class="toggles"><label><input type="checkbox" data-p="assist"${p.assist ? " checked" : ""}>AI-assisted review (2× faster, catches fewer)</label></div></div>
+    <div class="field"><span class="lbl"><span>Review</span></span><div class="checks one"><label><input type="checkbox" data-p="assist"${p.assist ? " checked" : ""}>AI-assisted review</label></div><small>Twice as fast, but catches fewer defects.</small></div>
     ${slider("wip", "WIP limit (0 = none)", 0, 80, 1, (v) => (v ? String(v) : "∞"))}
     ${slider("speed", "Sim speed (hours / sec)", 1, 24, 1, (v) => `${v}h/s`)}
-    <div class="btns" style="padding-top:12px"><button class="btn pri" type="button" data-a="pause">❚❚ Pause</button><button class="btn" type="button" data-a="reset">↺ Reset</button></div>
-    <small class="muted" style="display:block;margin-top:12px;line-height:1.4">Agents: ~1.5h per item, 30% chance of a defect. Humans: ~8h, 8%. Review: ~1.5h per item. Caught defects go back to Build. Escaped defects reach users.</small>
+    <div class="btns"><button class="btn pri" type="button" data-a="pause">${icon("pause", 15)}<span>Pause</span></button><button class="btn" type="button" data-a="reset">${icon("reset", 15)}<span>Reset</span></button></div>
+    <p class="note">Agents: ~1.5h per item, 30% chance of a defect. Humans: ~8h, 8%. Review: ~1.5h per item. Caught defects go back to Build. Escaped defects reach users.</p>
   </div>
   <div class="sim-stage">
     <div class="kpis">
-      <div class="kpi"><b data-k="thru">0</b><span>shipped / day</span><em data-k="shipped">0 total</em></div>
-      <div class="kpi"><b data-k="lead">—</b><span>mean lead time</span><em data-k="p90">p90 —</em></div>
-      <div class="kpi"><b data-k="wip">0</b><span>work in progress</span><em data-k="bottleneck">bottleneck: —</em></div>
-      <div class="kpi"><b data-k="escape" style="color:var(--rose)">0%</b><span>defect escape rate</span><em data-k="escaped">0 bugs shipped</em></div>
+      <div class="kpi"><span>Shipped per day</span><b data-k="thru">0</b><em data-k="shipped">0 total</em></div>
+      <div class="kpi"><span>Mean lead time</span><b data-k="lead">—</b><em data-k="p90">p90 —</em></div>
+      <div class="kpi"><span>Work in progress</span><b data-k="wip">0</b><em data-k="bottleneck">bottleneck: —</em></div>
+      <div class="kpi"><span><i class="dot crit"></i>Defect escape rate</span><b data-k="escape">0%</b><em data-k="escaped">0 bugs shipped</em></div>
     </div>
-    <div class="panel" style="padding:10px"><canvas class="floor" data-canvas aria-label="Animated factory floor"></canvas></div>
-    <div class="panel"><div class="panel-h">Last 14 sim-days <span class="muted"><span style="color:var(--lime)">━</span> throughput <span style="color:var(--amber)">━</span> WIP <span style="color:var(--rose)">━</span> escapes</span></div><div class="pad"><svg class="chart" viewBox="0 0 600 140" preserveAspectRatio="none" data-chart></svg></div></div>
+    <div class="floor-wrap"><canvas class="floor" data-canvas role="img" aria-label="Animated factory floor"></canvas>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Agent-built</span><span><i style="background:var(--s3)"></i>Human-built</span><span><i style="background:var(--warn)"></i>Rework</span><span><i style="background:var(--crit)"></i>Hidden defect</span><span class="muted">Queues stack above each station; work in progress sits below.</span></div></div>
+    <div class="panel"><div class="panel-h">Last 14 simulated days</div><div class="pad"><svg class="chart" viewBox="0 0 600 140" preserveAspectRatio="none" data-chart></svg>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Throughput</span><span><i style="background:var(--s2)"></i>Work in progress</span><span><i style="background:var(--crit)"></i>Escaped defects</span></div></div></div>
   </div></div>`;
 
   const canvas = root.querySelector<HTMLCanvasElement>("[data-canvas]")!;
   const ctx = canvas.getContext("2d")!;
   const css = getComputedStyle(document.documentElement);
   const col = (v: string) => css.getPropertyValue(v).trim() || "#888";
-  let colors = { ink: col("--ink"), ink3: col("--ink-3"), line: col("--line-2"), panel: col("--panel-2"), amber: col("--amber"), lime: col("--lime"), rose: col("--rose"), cyan: col("--cyan"), violet: col("--violet") };
+  const palette = (g: (v: string) => string) => ({
+    ink: g("--ink"),
+    ink3: g("--ink-3"),
+    ink4: g("--ink-4"),
+    line: g("--line-2"),
+    panel: g("--bg"),
+    clean: g("--s1"),
+    human: g("--s3"),
+    rework: g("--warn"),
+    defect: g("--crit"),
+    critInk: g("--crit-ink"),
+  });
+  let colors = palette(col);
   new MutationObserver(() => {
     const c2 = getComputedStyle(document.documentElement);
-    const g = (v: string) => c2.getPropertyValue(v).trim();
-    colors = { ink: g("--ink"), ink3: g("--ink-3"), line: g("--line-2"), panel: g("--panel-2"), amber: g("--amber"), lime: g("--lime"), rose: g("--rose"), cyan: g("--cyan"), violet: g("--violet") };
+    colors = palette((v) => c2.getPropertyValue(v).trim() || "#888");
   }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
 
   // ── state ──
   let items: Item[] = [];
@@ -118,7 +133,7 @@ export const mount = (root: HTMLElement) => {
     const m = Math.min(70, W / 10);
     return m + (i * (W - 2 * m)) / (STAGES.length - 1);
   };
-  const BOX_Y = () => H * 0.56;
+  const BOX_Y = () => H * 0.44;
 
   // ── simulation step (dt in sim hours) ──
   const wipCount = () => items.filter((i) => i.stage !== "ship" && i.stage !== "spec").length;
@@ -205,20 +220,21 @@ export const mount = (root: HTMLElement) => {
     const x = stationX(s);
     const y = BOX_Y();
     const w = Math.min(120, (W - 40) / 5 - 10);
+    const jammed = queue > 8 && s !== "ship" && s !== "spec";
     ctx.fillStyle = colors.panel;
-    ctx.strokeStyle = queue > 8 && s !== "ship" ? colors.rose : colors.line;
-    ctx.lineWidth = queue > 8 && s !== "ship" ? 2 : 1;
+    ctx.strokeStyle = jammed ? colors.ink : colors.line;
+    ctx.lineWidth = jammed ? 1.5 : 1;
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - 22, w, 44, 8);
+    ctx.roundRect(x - w / 2, y - 23, w, 46, 10);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = colors.ink;
-    ctx.font = "600 12px ui-monospace, Menlo, monospace";
+    ctx.font = `600 12.5px ${SANS}`;
     ctx.textAlign = "center";
     ctx.fillText(LABEL[s], x, y - 3);
-    ctx.fillStyle = colors.ink3;
-    ctx.font = "11px ui-monospace, Menlo, monospace";
-    ctx.fillText(s === "ship" ? `${shipped.length}` : s === "spec" ? `backlog ${queue}` : `${active}/${cap === 1000 ? "∞" : cap} busy · q ${queue}`, x, y + 13);
+    ctx.fillStyle = jammed ? colors.critInk : colors.ink3;
+    ctx.font = `${jammed ? "600 " : ""}11px ${SANS}`;
+    ctx.fillText(s === "ship" ? `${shipped.length} shipped` : s === "spec" ? `${queue} in backlog` : `${active}/${cap === 1000 ? "∞" : cap} busy · ${queue} queued`, x, y + 13);
   };
   const target = (it: Item, qIndex: number) => {
     const x = stationX(it.stage);
@@ -228,9 +244,9 @@ export const mount = (root: HTMLElement) => {
       return [x - 30 + slot * 10, y + 40 + ((it.id >> 3) % 3) * 9];
     }
     // queue stacks upwards above the station
-    const col = qIndex % 6;
-    const row = Math.floor(qIndex / 6);
-    return [x - 25 + col * 10, y - 36 - row * 10];
+    const col = qIndex % 8;
+    const row = Math.floor(qIndex / 8);
+    return [x - 35 + col * 10, y - 36 - row * 10];
   };
   const render = () => {
     ctx.clearRect(0, 0, W, H);
@@ -244,8 +260,8 @@ export const mount = (root: HTMLElement) => {
     ctx.stroke();
     // rework arc
     ctx.setLineDash([2, 5]);
-    ctx.strokeStyle = colors.rose;
-    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = colors.ink4;
+    ctx.globalAlpha = 0.8;
     ctx.beginPath();
     ctx.moveTo(stationX("review"), BOX_Y() + 26);
     ctx.bezierCurveTo(stationX("review"), H - 6, stationX("build"), H - 6, stationX("build"), BOX_Y() + 26);
@@ -264,26 +280,15 @@ export const mount = (root: HTMLElement) => {
     for (const s of STAGES) drawStation(s, q[s], act[s], s === "build" ? p.agents + p.humans : s === "review" ? p.reviewers : s === "verify" ? 1000 : 0);
     for (const it of items) {
       if (it.stage === "spec" && q.spec > 60) continue;
-      ctx.fillStyle = it.worker === "human" ? colors.cyan : it.rework ? colors.amber : it.defects ? colors.violet : colors.lime;
+      ctx.fillStyle = it.defects ? colors.defect : it.rework ? colors.rework : it.worker === "human" ? colors.human : colors.clean;
       ctx.beginPath();
       ctx.arc(it.x, it.y, 3.4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.textAlign = "left";
     ctx.fillStyle = colors.ink3;
-    ctx.font = "11px ui-monospace, Menlo, monospace";
-    ctx.fillText(`day ${Math.floor(t / 24) + 1} · ${String(Math.floor(t % 24)).padStart(2, "0")}:00`, 12, 18);
-    let lx = 12;
-    const ly = H - 10;
-    for (const [c, label] of [[colors.lime, "clean"], [colors.amber, "rework"], [colors.violet, "hidden defect"], [colors.cyan, "human-built"]] as const) {
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.arc(lx + 3, ly - 4, 3.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = colors.ink3;
-      ctx.fillText(label, lx + 10, ly);
-      lx += 18 + ctx.measureText(label).width;
-    }
+    ctx.font = `500 11.5px ${SANS}`;
+    ctx.fillText(`Day ${Math.floor(t / 24) + 1} · ${String(Math.floor(t % 24)).padStart(2, "0")}:00`, 0, 14);
   };
 
   // ── KPIs ──
@@ -313,7 +318,7 @@ export const mount = (root: HTMLElement) => {
       const line = (f: (h: (typeof history)[number]) => number, c: string) =>
         `<polyline fill="none" stroke="${c}" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${history.map((h, i) => `${(i / (24 * 14 - 1)) * 600},${136 - (f(h) / maxV) * 128}`).join(" ")}"/>`;
       root.querySelector("[data-chart]")!.innerHTML =
-        `<line x1="0" x2="600" y1="136.5" y2="136.5" stroke="var(--line-2)"/>` + line((h) => h.wip, "var(--amber)") + line((h) => h.thru, "var(--lime)") + line((h) => h.esc, "var(--rose)");
+        `<line x1="0" x2="600" y1="136.5" y2="136.5" stroke="var(--line-2)"/>` + line((h) => h.wip, "var(--s2)") + line((h) => h.thru, "var(--s1)") + line((h) => h.esc, "var(--crit)");
     }
   };
 
@@ -344,6 +349,7 @@ export const mount = (root: HTMLElement) => {
       if (el.type === "checkbox") el.checked = p.assist;
       else el.value = String(p[k]);
       const o = form.querySelector<HTMLOutputElement>(`[data-o="${k}"]`);
+      if (el.type === "range") el.style.setProperty("--fill", `${((Number(el.value) - Number(el.min)) / (Number(el.max) - Number(el.min))) * 100}%`);
       if (o) o.value = k === "coverage" ? `${Math.round(p.coverage * 100)}%` : k === "wip" ? (p.wip ? String(p.wip) : "∞") : k === "speed" ? `${p.speed}h/s` : String(p[k]);
     }
   };
@@ -361,7 +367,7 @@ export const mount = (root: HTMLElement) => {
     if (!a) return;
     if (a.dataset.a === "pause") {
       paused = !paused;
-      a.textContent = paused ? "▸ Resume" : "❚❚ Pause";
+      a.innerHTML = paused ? `${icon("play", 15)}<span>Resume</span>` : `${icon("pause", 15)}<span>Pause</span>`;
     }
     if (a.dataset.a === "reset") reset();
   });

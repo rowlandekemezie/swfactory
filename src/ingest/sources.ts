@@ -135,6 +135,52 @@ export const releaseTitle = (repo: string, tag: string, title: string) => {
   return `${name} ${tag}: ${t}`;
 };
 
+const NOISE_PREFIX = /^(chore|ci|build|test|tests|docs|style|refactor)(\([^)]*\))?!?:/i;
+const CC_PREFIX = /^(feat|fix|perf|revert)(\([^)]*\))?!?:\s*/i;
+
+/**
+ * GitHub release bodies are changelogs: headings, bullet lists, PR links and
+ * contributor credits. Keep the substance (the first few meaningful bullets,
+ * without "by @user in #123" credits or conventional-commit prefixes) so a
+ * release reads like a sentence instead of a log.
+ */
+export const releaseSummary = (content: string): string => {
+  const items = [...content.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/gi)];
+  const bullets = items
+    .map((m) => stripHtml(m[1]!).replace(/\s+/g, " ").trim())
+    // changesets: "#123 abc1234 Thanks @user! - The actual change"
+    .map((t) => t.replace(/^(?:#\d+\s+)?(?:[0-9a-f]{7,40}\s+)?(?:Thanks\s+@[\w.-]+\s*!\s*)?-\s+/i, ""))
+    .filter(
+      (t) =>
+        t &&
+        !NOISE_PREFIX.test(t) &&
+        !/made their first contribution|^full changelog|^new contributors?|^bump |^updated dependencies|dependabot|renovate/i.test(t) &&
+        !/^(@[\w.-]+(\[bot\])?\s+for\s+[#\d,\s]+\.?\s*)+$/i.test(t) && // contributor credits
+        !/^[@\w./-]+@\d[\w.-]*$/.test(t), // a bare package@version
+    )
+    .map((t) =>
+      t
+        .replace(CC_PREFIX, "")
+        .replace(/\s+by\s+@[\w.-]+(\[bot\])?(\s+in\s+\S+)?\s*$/i, "")
+        .replace(/\s+in\s+(https?:\/\/\S+|#\d+)\s*$/i, "")
+        .replace(/\s*\((#\d+|[0-9a-f]{7,40})\)\s*$/i, "")
+        .replace(/[.;:,\s]+$/, "")
+        .trim(),
+    )
+    .filter((t) => t.length > 3);
+  if (bullets.length) return truncate(bullets.slice(0, 6).map((t) => t[0]!.toUpperCase() + t.slice(1)).join(". ") + ".", 420);
+  // A list made only of credits and dependency bumps has nothing worth summarizing.
+  if (items.length) return "";
+  return truncate(
+    stripHtml(content)
+      .replace(/what'?s changed/gi, "")
+      .replace(/full changelog:?\s*\S+/gi, "")
+      .replace(/\s+/g, " ")
+      .trim(),
+    420,
+  );
+};
+
 export const parseGithubReleases = (repo: string) => (xml: string): Raw[] =>
   blocks(xml, "entry")
     .flatMap((e) => {
@@ -152,8 +198,8 @@ export const parseGithubReleases = (repo: string) => (xml: string): Raw[] =>
           title: releaseTitle(repo, tag, title),
           url: link,
           source: repo,
-          author: text(blocks(e, "author")[0] ?? "", "name") || null,
-          summary: truncate(stripHtml(text(e, "content")), 700),
+          author: text(blocks(e, "author")[0] ?? "", "name").replace(/^.*(\[bot\]|-bot)$/i, "") || null,
+          summary: releaseSummary(text(e, "content")),
           publishedAt: Date.parse(text(e, "updated")) || Date.now(),
           points: null,
           comments: null,

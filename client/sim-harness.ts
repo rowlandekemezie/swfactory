@@ -1,3 +1,4 @@
+import { icon } from "../src/lib/icons.ts";
 /*
  * Harness simulator — a stochastic toy model of a coding agent's loop.
  * Deliberately simple and fully visible: every number below is a modelling
@@ -20,14 +21,14 @@ interface Config {
 }
 
 const TASKS: Record<TaskId, { label: string; steps: number; difficulty: number; ctxPerTurn: number }> = {
-  bugfix: { label: "Small bugfix", steps: 4, difficulty: 0, ctxPerTurn: 1 },
-  feature: { label: "Feature across 6 files", steps: 9, difficulty: 0.06, ctxPerTurn: 1.3 },
-  refactor: { label: "Cross-cutting refactor", steps: 16, difficulty: 0.12, ctxPerTurn: 1.6 },
+  bugfix: { label: "Bugfix", steps: 4, difficulty: 0, ctxPerTurn: 1 },
+  feature: { label: "Feature", steps: 9, difficulty: 0.06, ctxPerTurn: 1.3 },
+  refactor: { label: "Refactor", steps: 16, difficulty: 0.12, ctxPerTurn: 1.6 },
 };
 const TIERS: Record<Tier, { label: string; p: number; tok: number; secs: number; price: number }> = {
-  fast: { label: "Fast / cheap", p: 0.6, tok: 1600, secs: 2.5, price: 0.6 },
+  fast: { label: "Fast", p: 0.6, tok: 1600, secs: 2.5, price: 0.6 },
   balanced: { label: "Balanced", p: 0.7, tok: 2400, secs: 6, price: 3 },
-  deep: { label: "Deep reasoning", p: 0.79, tok: 4200, secs: 14, price: 9 },
+  deep: { label: "Deep", p: 0.79, tok: 4200, secs: 14, price: 9 },
 };
 
 const DEFAULT: Config = {
@@ -209,40 +210,41 @@ const decode = (s: string): Config => {
 
 // ── UI ────────────────────────────────────────────────────────────────────
 const radio = (name: string, opts: Array<[string, string]>, cur: string) =>
-  `<div class="toggles" role="radiogroup">${opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}"${v === cur ? " checked" : ""}>${l}</label>`).join("")}</div>`;
+  `<div class="choice" role="radiogroup">${opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}"${v === cur ? " checked" : ""}>${l}</label>`).join("")}</div>`;
 
 export const mount = (root: HTMLElement) => {
   let c = location.hash.length > 1 ? decode(location.hash.slice(1)) : { ...DEFAULT, tools: { ...DEFAULT.tools } };
   root.innerHTML = `<div class="sim">
-  <form class="panel sim-controls" data-form>
-    <div class="field"><span class="lbl"><span>Task</span></span>${radio("task", Object.entries(TASKS).map(([k, v]) => [k, v.label]), c.task)}</div>
-    <div class="field"><span class="lbl"><span>Model tier</span></span>${radio("tier", Object.entries(TIERS).map(([k, v]) => [k, v.label]), c.tier)}<small>Higher tiers act correctly more often but use more tokens and time per turn.</small></div>
-    <div class="field"><span class="lbl"><span>Tools</span><span class="muted">edit is always on</span></span><div class="toggles">
-      ${(["search", "tests", "lsp", "web"] as const).map((t) => `<label><input type="checkbox" name="tool" value="${t}"${c.tools[t] ? " checked" : ""}>${{ search: "code search", tests: "run_tests", lsp: "typecheck/LSP", web: "web search" }[t]}</label>`).join("")}
+  <form class="sim-controls" data-form>
+    <div class="field"><span class="lbl"><span>Task</span></span>${radio("task", Object.entries(TASKS).map(([k, v]) => [k, v.label]), c.task)}<small>A one-file fix, a feature across six files, or a refactor that touches the whole codebase.</small></div>
+    <div class="field"><span class="lbl"><span>Model tier</span></span>${radio("tier", Object.entries(TIERS).map(([k, v]) => [k, v.label]), c.tier)}<small>Deeper tiers act correctly more often, and spend more tokens and time per turn.</small></div>
+    <div class="field"><span class="lbl"><span>Tools</span><span class="muted">Edit is always on</span></span><div class="checks">
+      ${(["search", "tests", "lsp", "web"] as const).map((t) => `<label><input type="checkbox" name="tool" value="${t}"${c.tools[t] ? " checked" : ""}>${{ search: "Code search", tests: "Run tests", lsp: "Type checker", web: "Web search" }[t]}</label>`).join("")}
     </div></div>
     <div class="field"><label for="hs-win"><span>Context window</span><output data-o="win">${c.window}k</output></label><input id="hs-win" name="win" type="range" min="16" max="400" step="8" value="${c.window}"></div>
-    <div class="field"><span class="lbl"><span>Compaction at 80%</span></span>${radio("comp", [["none", "none"], ["summarize", "summarize"], ["sliding", "sliding window"]], c.compaction)}</div>
-    <div class="field"><span class="lbl"><span>Verification gate</span></span>${radio("ver", [["none", "none"], ["tests", "tests"], ["tests+review", "tests + review agent"]], c.verifier)}</div>
+    <div class="field"><span class="lbl"><span>Compaction at 80%</span></span>${radio("comp", [["none", "None"], ["summarize", "Summarize"], ["sliding", "Sliding"]], c.compaction)}</div>
+    <div class="field"><span class="lbl"><span>Verification gate</span></span>${radio("ver", [["none", "None"], ["tests", "Tests"], ["tests+review", "+ Review"]], c.verifier)}<small>Tests run before an episode can finish. Review adds a second agent that reads the diff.</small></div>
     <div class="field"><label for="hs-max"><span>Max turns</span><output data-o="max">${c.maxTurns}</output></label><input id="hs-max" name="max" type="range" min="8" max="120" step="1" value="${c.maxTurns}"></div>
-    <div class="btns" style="padding-top:12px"><button class="btn pri" type="button" data-a="episode">▸ Run one episode</button><button class="btn" type="button" data-a="reseed">⚂ New seed</button><button class="btn" type="button" data-a="share">⧉ Share</button></div>
+    <div class="btns"><button class="btn pri" type="button" data-a="episode">${icon("play", 14)}<span>Run one episode</span></button><button class="btn" type="button" data-a="reseed">${icon("dice", 15)}<span>New seed</span></button><button class="btn ghost" type="button" data-a="share">${icon("link", 15)}<span>Share</span></button></div>
   </form>
   <div class="sim-stage">
     <div class="kpis">
-      <div class="kpi"><b data-k="success" style="color:var(--lime)">—</b><span>verified success</span><em data-k="success-n"></em></div>
-      <div class="kpi"><b data-k="bug" style="color:var(--rose)">—</b><span>shipped a bug</span><em>looked done, wasn't</em></div>
-      <div class="kpi"><b data-k="cost">—</b><span>mean cost / task</span><em data-k="tokens"></em></div>
-      <div class="kpi"><b data-k="time">—</b><span>p50 wall time</span><em data-k="p90"></em></div>
+      <div class="kpi"><span><i class="dot good"></i>Verified success</span><b data-k="success">—</b><em data-k="success-n"></em></div>
+      <div class="kpi"><span><i class="dot crit"></i>Shipped a bug</span><b data-k="bug">—</b><em>Looked done, wasn't</em></div>
+      <div class="kpi"><span>Mean cost per task</span><b data-k="cost">—</b><em data-k="tokens"></em></div>
+      <div class="kpi"><span>Median wall time</span><b data-k="time">—</b><em data-k="p90"></em></div>
     </div>
-    <div class="panel"><div class="panel-h">500 episodes · outcome by turns used <span data-k="fails" class="muted"></span></div><div class="pad"><svg class="chart" viewBox="0 0 600 140" preserveAspectRatio="none" data-hist></svg>
-      <div class="legend"><span><i style="background:var(--lime)"></i>success</span><span><i style="background:var(--rose)"></i>shipped bug</span><span><i style="background:var(--amber)"></i>max turns</span><span><i style="background:var(--violet)"></i>context overflow</span></div></div></div>
-    <div class="panel"><div class="panel-h">Single episode · seed <span data-k="seed"></span><span data-k="ep-out"></span></div>
-      <div class="pad"><div class="ctxbar"><span data-ctx style="background:linear-gradient(90deg,var(--lime),var(--amber),var(--rose));width:0"></span><i class="lim" style="left:80%"></i></div><div class="legend"><span>context window fill</span><span data-k="ctx-pct"></span></div></div>
-      <div class="timeline" data-timeline aria-live="polite"><div class="muted">Press <b>Run one episode</b> to watch the loop turn by turn.</div></div></div>
-    <p class="muted mono" style="font-size:12px;margin:0">Model assumptions: per-turn success = tier base − task difficulty + tool bonuses − long-context penalty (above 60% fill) − facts lost to compaction. Undetected mistakes become hidden defects; verification gates catch them with fixed probabilities. Costs use illustrative per-million-token prices. It's a toy — use it to reason, not to quote.</p>
+    <div class="panel"><div class="panel-h">500 episodes, by outcome and turns used <span data-k="fails" class="muted"></span></div><div class="pad"><svg class="chart" viewBox="0 0 600 150" preserveAspectRatio="none" data-hist role="img" aria-label="Histogram of episode outcomes by turns used"></svg><div class="axis-x" data-hist-x></div>
+      <div class="legend"><span><i style="background:var(--good)"></i>Success</span><span><i style="background:var(--crit)"></i>Shipped bug</span><span><i style="background:var(--warn)"></i>Hit max turns</span><span><i style="background:var(--serious)"></i>Context overflow</span></div></div></div>
+    <div class="panel"><div class="panel-h"><span>Single episode <span class="muted">· seed <span data-k="seed"></span></span></span><span data-k="ep-out"></span></div>
+      <div class="pad"><div class="ctxbar"><span data-ctx style="background:var(--s1);width:0"></span><i class="lim" style="left:80%"></i></div><div class="legend"><span>Context window fill</span><span data-k="ctx-pct"></span></div></div>
+      <div class="timeline" data-timeline aria-live="polite"><div class="muted">Press <b>Run one episode</b> to watch the loop, turn by turn.</div></div></div>
+    <p class="assumptions"><b>Model assumptions.</b> per-turn success = tier base − task difficulty + tool bonuses − long-context penalty (above 60% fill) − facts lost to compaction. Undetected mistakes become hidden defects; verification gates catch them with fixed probabilities. Costs use illustrative per-million-token prices. It's a toy — use it to reason, not to quote.</p>
   </div></div>`;
 
   const form = root.querySelector<HTMLFormElement>("[data-form]")!;
   const $k = (k: string) => root.querySelector<HTMLElement>(`[data-k="${k}"]`)!;
+  $k("seed").textContent = String(c.seed);
 
   const read = () => {
     const fd = new FormData(form);
@@ -288,18 +290,29 @@ export const mount = (root: HTMLElement) => {
     const H = Array.from({ length: bins }, () => ({ success: 0, "shipped-bug": 0, "max-turns": 0, overflow: 0 }));
     for (const e of eps) H[Math.min(bins - 1, Math.floor(((e.turns - 1) / maxT) * bins))]![e.outcome]++;
     const peak = Math.max(1, ...H.map((b) => b.success + b["shipped-bug"] + b["max-turns"] + b.overflow));
-    const colors: Record<Outcome, string> = { success: "var(--lime)", "shipped-bug": "var(--rose)", "max-turns": "var(--amber)", overflow: "var(--violet)" };
-    const w = 600 / bins;
+    const colors: Record<Outcome, string> = { success: "var(--good)", "shipped-bug": "var(--crit)", "max-turns": "var(--warn)", overflow: "var(--serious)" };
+    const el = root.querySelector<SVGSVGElement>("[data-hist]")!;
+    const VW = Math.round(el.clientWidth) || 600;
+    const VH = Math.round(el.clientHeight) || 150;
+    el.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    const w = VW / bins;
+    const base = VH - 1.5;
     let svg = "";
     H.forEach((b, i) => {
-      let y = 138;
+      let y = base;
+      let first = true;
       for (const o of ["success", "shipped-bug", "max-turns", "overflow"] as Outcome[]) {
-        const hgt = (b[o] / peak) * 130;
-        if (hgt > 0) svg += `<rect x="${i * w + 1}" y="${y - hgt}" width="${w - 2}" height="${hgt}" fill="${colors[o]}" rx="1"><title>${b[o]} ${o} at ~${Math.round(((i + 0.5) / bins) * maxT)} turns</title></rect>`;
+        const hgt = (b[o] / peak) * (VH - 10);
+        if (hgt <= 0) continue;
+        // 2-unit surface gap between stacked segments, and between adjacent bars
+        const h2 = first ? hgt : Math.max(0.8, hgt - 2);
+        svg += `<rect x="${i * w + 1.5}" y="${y - hgt}" width="${w - 3}" height="${h2}" fill="${colors[o]}" rx="1.5"><title>${b[o]} ${o.replace("-", " ")} at about ${Math.round(((i + 0.5) / bins) * maxT)} turns</title></rect>`;
         y -= hgt;
+        first = false;
       }
     });
-    root.querySelector("[data-hist]")!.innerHTML = `<line x1="0" x2="600" y1="138.5" y2="138.5" stroke="var(--line-2)"/>${svg}`;
+    el.innerHTML = `<line x1="0" x2="${VW}" y1="${base + 0.5}" y2="${base + 0.5}" stroke="var(--line-2)"/>${svg}`;
+    root.querySelector<HTMLElement>("[data-hist-x]")!.innerHTML = `<span>1 turn</span><span>${Math.round(maxT / 2)}</span><span>${maxT} turns</span>`;
   };
 
   let anim = 0;
@@ -346,6 +359,7 @@ export const mount = (root: HTMLElement) => {
     if (a === "episode") episode();
     if (a === "reseed") {
       c.seed = Math.floor(Math.random() * 1e6);
+      $k("seed").textContent = String(c.seed);
       history.replaceState(null, "", "#" + encode(c));
       monteCarlo();
       episode();

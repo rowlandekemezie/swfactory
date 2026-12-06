@@ -6,6 +6,7 @@ import type { Items } from "./db/items.ts";
 import { KINDS, TOPICS, type Kind } from "./domain/model.ts";
 import { refine } from "./ingest/pipeline.ts";
 import { fnv1a } from "./ingest/sources.ts";
+import { JS_ENTRY } from "./generated/assets.ts";
 import { page } from "./render/layout.ts";
 import * as P from "./render/pages.ts";
 import * as T from "./render/text.ts";
@@ -57,16 +58,6 @@ export const ensureSeeded = (items: Items) =>
         seeded = true;
       });
 
-const dailySpark = (ts: number[], days = 14) => {
-  const now = Date.now();
-  const out = Array.from({ length: days }, () => 0);
-  for (const t of ts) {
-    const d = Math.floor((now - t) / 864e5);
-    if (d >= 0 && d < days) out[days - 1 - d]!++;
-  }
-  return out;
-};
-
 export const route = (req: Request, items: Items) =>
   Effect.gen(function* () {
     const url = new URL(req.url);
@@ -88,9 +79,8 @@ export const route = (req: Request, items: Items) =>
       };
       const list = yield* items.feed({ ...q, limit: 60 });
       if (isTerminal(req)) return respond(req, T.terminalHome(list), H_TEXT);
-      const [stats, latest] = yield* Effect.all([items.stats, items.feed({ sort: "new", limit: 200 })], { concurrency: 2 });
-      return html("swfactory", P.home({ items: list, stats, q, spark: dailySpark(latest.map((i) => i.publishedAt)) }), {
-        ticker: P.ticker(latest.slice(0, 14)),
+      const stats = yield* items.stats;
+      return html("swfactory", P.home({ items: list, stats, q }), {
         jsonLd: { "@context": "https://schema.org", "@type": "WebSite", name: "swfactory", url: "https://swfactory.xyz", potentialAction: { "@type": "SearchAction", target: "https://swfactory.xyz/search?q={q}", "query-input": "required name=q" } },
       });
     }
@@ -178,13 +168,16 @@ export const route = (req: Request, items: Items) =>
   });
 
 /** Edge cache in front of `route`: Cache API hit → instant; miss → render + background put. */
+const BUILD = JS_ENTRY.replace(/^.*app-|\.js$/g, "");
+
 export const cached = (req: Request, render: Effect.Effect<Response, unknown, any>, waitUntil: (p: Promise<unknown>) => void) =>
   Effect.gen(function* () {
     const url = new URL(req.url);
     const cacheable = (req.method === "GET" || req.method === "HEAD") && !url.pathname.startsWith("/search") && !req.headers.get("cookie");
     const cache = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : undefined;
     // Terminal clients get a different representation; key on it.
-    const key = new Request(`${url.origin}${url.pathname}${url.search}${isTerminal(req) ? (url.search ? "&" : "?") + "__t=1" : ""}`, { method: "GET" });
+    // The build id is part of the key: a deploy must never serve HTML that points at the previous bundle.
+    const key = new Request(`${url.origin}/__v/${BUILD}${url.pathname}${url.search}${isTerminal(req) ? (url.search ? "&" : "?") + "__t=1" : ""}`, { method: "GET" });
     if (cacheable && cache) {
       const hit = yield* Effect.promise(() => cache.match(key));
       if (hit) {

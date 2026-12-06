@@ -1,4 +1,5 @@
 /* swfactory client: one small module, progressive enhancement only. */
+import { icon, type IconName } from "../src/lib/icons.ts";
 const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T & Element>(s) as T | null;
 const $$ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll(s)) as T[];
 
@@ -95,7 +96,11 @@ const paintProgress = () => {
     }
   }
   const btn = $<HTMLButtonElement>("[data-complete]");
-  if (btn) btn.textContent = p.has(btn.dataset.complete!) ? "✓ Completed" : "✓ Mark complete";
+  if (btn) {
+    const done = p.has(btn.dataset.complete!);
+    btn.classList.toggle("done", done);
+    btn.innerHTML = `${icon("check", 15)}<span>${done ? "Completed" : "Mark complete"}</span>`;
+  }
 };
 const complete = (id: string, on = true) => {
   const p = progress();
@@ -107,7 +112,7 @@ const complete = (id: string, on = true) => {
 
 // ── command palette ───────────────────────────────────────────────────────
 interface Cmd {
-  g: string;
+  g: IconName;
   label: string;
   hint: string;
   run: () => void;
@@ -118,31 +123,31 @@ let index: Cmd[] | null = null;
 const loadIndex = async (): Promise<Cmd[]> => {
   if (index) return index;
   const base: Cmd[] = [
-    ["▤", "Feed", "/"],
-    ["▮", "Reels", "/reels"],
-    ["◈", "Learn", "/learn"],
-    ["⚙", "Harness simulator", "/lab/harness"],
-    ["▚", "Factory floor simulator", "/lab/factory"],
-    ["≡", "Glossary", "/glossary"],
-    ["★", "Saved", "/saved"],
-    ["◎", "Status", "/status"],
-    ["?", "About & API", "/about"],
-    ["∂", "Papers only", "/?kind=paper"],
-    ["⇡", "Releases only", "/?kind=release"],
-  ].map(([g, label, href]) => ({ g: g!, label: label!, hint: href!, run: go(href!), sec: "Go to" }));
+    ["feed", "Feed", "/"],
+    ["reels", "Reels", "/reels"],
+    ["book", "Learn", "/learn"],
+    ["step", "Harness simulator", "/lab/harness"],
+    ["status", "Factory floor simulator", "/lab/factory"],
+    ["hash", "Glossary", "/glossary"],
+    ["bookmark", "Saved", "/saved"],
+    ["info", "Line status", "/status"],
+    ["terminal", "About and API", "/about"],
+    ["paper", "Papers only", "/?kind=paper"],
+    ["release", "Releases only", "/?kind=release"],
+  ].map(([g, label, href]) => ({ g: g as IconName, label: label!, hint: href!, run: go(href!), sec: "Go to" }));
   const actions: Cmd[] = [
-    { g: "◐", label: "Toggle theme", hint: "t", run: toggleTheme, sec: "Actions" },
-    { g: "⚂", label: "Random lesson", hint: "", run: () => void randomLesson(), sec: "Actions" },
-    { g: "⧉", label: "Copy page link", hint: "", run: () => void copy(location.href, "Link copied"), sec: "Actions" },
-    { g: "⌘", label: "Keyboard shortcuts", hint: "?", run: () => openHelp(), sec: "Actions" },
+    { g: "theme", label: "Toggle theme", hint: "t", run: toggleTheme, sec: "Actions" },
+    { g: "dice", label: "Random lesson", hint: "", run: () => void randomLesson(), sec: "Actions" },
+    { g: "link", label: "Copy page link", hint: "", run: () => void copy(location.href, "Link copied"), sec: "Actions" },
+    { g: "command", label: "Keyboard shortcuts", hint: "?", run: () => openHelp(), sec: "Actions" },
   ];
   try {
     const [tracks, gloss] = await Promise.all([
       fetch("/api/tracks.json").then((r) => r.json() as Promise<Array<{ slug: string; title: string; lessons: Array<{ title: string; url: string; minutes: number }> }>>),
       fetch("/api/glossary.json").then((r) => r.json() as Promise<Array<{ slug: string; term: string; short: string }>>),
     ]);
-    const lessons = tracks.flatMap((t) => t.lessons.map((l) => ({ g: "◈", label: l.title, hint: `${t.title} · ${l.minutes}m`, run: go(l.url), sec: "Lessons" })));
-    const terms = gloss.map((g) => ({ g: "≡", label: g.term, hint: g.short, run: go(`/glossary#${g.slug}`), sec: "Glossary" }));
+    const lessons = tracks.flatMap((t) => t.lessons.map((l) => ({ g: "book" as const, label: l.title, hint: `${t.title} · ${l.minutes} min`, run: go(l.url), sec: "Lessons" })));
+    const terms = gloss.map((g) => ({ g: "hash" as const, label: g.term, hint: g.short, run: go(`/glossary#${g.slug}`), sec: "Glossary" }));
     index = [...base, ...actions, ...lessons, ...terms];
   } catch {
     index = [...base, ...actions];
@@ -167,7 +172,7 @@ const openPalette = async (initial = "") => {
   if (!palette) {
     palette = document.createElement("dialog");
     palette.className = "palette";
-    palette.innerHTML = `<input type="text" placeholder="Search papers, lessons, terms — or type a command" aria-label="Command palette" autocomplete="off" spellcheck="false"><ul role="listbox"></ul><footer><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>⏎</kbd> open</span><span><kbd>esc</kbd> close</span></footer>`;
+    palette.innerHTML = `<div class="field-row">${icon("search", 17)}<input type="text" placeholder="Search papers, lessons and terms, or run a command" aria-label="Command palette" autocomplete="off" spellcheck="false"></div><ul role="listbox"></ul><footer><span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>⏎</kbd> Open</span><span><kbd>esc</kbd> Close</span></footer>`;
     document.body.append(palette);
     const input = $<HTMLInputElement>("input", palette)!;
     const list = $<HTMLUListElement>("ul", palette)!;
@@ -179,7 +184,7 @@ const openPalette = async (initial = "") => {
       list.innerHTML = results
         .map((r, i) => {
           const head = r.sec !== sec ? `<li class="sec" role="presentation">${(sec = r.sec)}</li>` : "";
-          return `${head}<li role="option" data-i="${i}" aria-selected="${i === sel}"><span class="g">${r.g}</span><span>${escapeHtml(r.label)}</span><small>${escapeHtml(r.hint.slice(0, 48))}</small></li>`;
+          return `${head}<li role="option" data-i="${i}" aria-selected="${i === sel}"><span class="g">${icon(r.g, 16)}</span><span>${escapeHtml(r.label)}</span><small>${escapeHtml(r.hint)}</small></li>`;
         })
         .join("");
       list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
@@ -207,8 +212,8 @@ const openPalette = async (initial = "") => {
             results: Array<{ id: string; title: string; source: string }>;
           };
           if (my !== seq) return;
-          results = [...local, ...res.results.map((r) => ({ g: "∂", label: r.title, hint: r.source, run: go(`/i/${encodeURIComponent(r.id)}`), sec: "On the line" }))];
-          results.push({ g: "⌕", label: `Full search for “${input.value.trim()}”`, hint: "", run: go(`/search?q=${encodeURIComponent(input.value.trim())}`), sec: "On the line" });
+          results = [...local, ...res.results.map((r) => ({ g: "paper" as IconName, label: r.title, hint: r.source, run: go(`/i/${encodeURIComponent(r.id)}`), sec: "On the line" }))];
+          results.push({ g: "search", label: `Full search for “${input.value.trim()}”`, hint: "", run: go(`/search?q=${encodeURIComponent(input.value.trim())}`), sec: "On the line" });
           paint();
         } catch {}
       }
@@ -251,20 +256,16 @@ const openHelp = () => {
   if (!d) {
     d = document.createElement("dialog");
     d.className = "help";
-    const rows = [
-      ["⌘K / Ctrl K", "command palette"],
-      ["/", "search"],
-      ["j / k", "next / previous item"],
-      ["o", "open source in new tab"],
-      ["⏎", "item details"],
-      ["s", "save / unsave"],
-      ["x", "expand summary"],
-      ["r", "reels mode"],
-      ["g h · g l · g g · g x", "home · learn · glossary · lab"],
-      ["t", "toggle theme"],
-      ["esc", "close / leave reels"],
+    const mod = /Mac|iP(hone|ad|od)/.test(navigator.platform) ? "⌘" : "Ctrl";
+    const groups: Array<[string, Array<[string, string]>]> = [
+      ["Anywhere", [[`${mod} K`, "Command palette"], ["/", "Search"], ["t", "Toggle theme"], ["?", "This list"], ["esc", "Close"]]],
+      ["In the feed", [["j k", "Next and previous item"], ["enter", "Open item details"], ["o", "Open the source"], ["s", "Save or unsave"], ["x", "Expand the summary"], ["r", "Reels"]]],
+      ["Go to", [["g h", "Feed"], ["g l", "Learn"], ["g x", "Lab"], ["g g", "Glossary"], ["g s", "Saved"]]],
     ];
-    d.innerHTML = `<h2>Keyboard</h2><div class="kbd-list">${rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join("")}</div>`;
+    const keys = (k: string) => k.split(" ").map((x) => `<kbd>${x}</kbd>`).join("");
+    d.innerHTML = `<h2>Keyboard shortcuts</h2>${groups
+      .map(([h, rows]) => `<section><h3>${h}</h3><dl class="kbd-list">${rows.map(([k, v]) => `<dt>${keys(k)}</dt><dd>${v}</dd>`).join("")}</dl></section>`)
+      .join("")}`;
     d.addEventListener("click", () => d!.close());
     document.body.append(d);
   }
@@ -396,18 +397,19 @@ const lessonEnhance = () => {
   addEventListener("scroll", onScroll, { passive: true });
   onScroll();
   const links = $$<HTMLAnchorElement>(".toc a");
-  const map = new Map(links.map((a) => [a.hash.slice(1), a]));
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const en of entries)
-        if (en.isIntersecting) {
-          links.forEach((l) => l.classList.remove("on"));
-          map.get(en.target.id)?.classList.add("on");
-        }
-    },
-    { rootMargin: "-80px 0px -70% 0px" },
-  );
-  $$("h2[id], h3[id]", article).forEach((h) => io.observe(h));
+  const heads = $$<HTMLElement>("h2[id], h3[id]", article);
+  let raf = 0;
+  const spy = () => {
+    raf = 0;
+    let cur: HTMLElement | undefined;
+    for (const h of heads) {
+      if (h.getBoundingClientRect().top < 160) cur = h;
+      else break;
+    }
+    for (const l of links) l.classList.toggle("on", !!cur && l.hash.slice(1) === cur.id);
+  };
+  addEventListener("scroll", () => (raf ||= requestAnimationFrame(spy)), { passive: true });
+  spy();
 };
 
 // ── glossary filter ───────────────────────────────────────────────────────
@@ -434,11 +436,13 @@ const savedPage = () => {
   if (!list) return;
   const render = () => {
     const s = Object.values(saves()).sort((a, b) => b.at - a.at);
+    const acts = $("[data-saved-actions]");
+    if (acts) acts.hidden = !s.length;
     list.innerHTML = s.length
       ? s
           .map(
             (x) =>
-              `<li class="row" data-id="${escapeHtml(x.id)}" data-url="${escapeHtml(x.url)}" data-href="${escapeHtml(x.href)}"><div class="score"><b>★</b></div><div><h2><a href="${escapeHtml(x.href)}">${escapeHtml(x.title)}</a></h2><div class="meta"><span>saved ${new Date(x.at).toLocaleDateString()}</span></div></div><div class="acts"><button class="save" type="button" data-save="${escapeHtml(x.id)}" aria-pressed="true">★</button></div></li>`,
+              `<li class="row" data-id="${escapeHtml(x.id)}" data-url="${escapeHtml(x.url)}" data-href="${escapeHtml(x.href)}"><div><h2><a href="${escapeHtml(x.href)}">${escapeHtml(x.title)}</a></h2><div class="meta"><span>Saved ${new Date(x.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span></div></div><div class="acts"><button class="save" type="button" data-save="${escapeHtml(x.id)}" aria-pressed="true" aria-label="Unsave">${icon("bookmark")}</button></div></li>`,
           )
           .join("")
       : `<li class="empty">Your bench is empty. Press <kbd>s</kbd> on anything in the feed to save it here.</li>`;
@@ -486,13 +490,35 @@ const reels = () => {
     const now = Date.now();
     if (now - lastTap < 320) {
       if (!saves()[card.dataset.id!]) toggleSave(card.dataset.id!, card);
-      const b = Object.assign(document.createElement("div"), { className: "heart-burst", textContent: "★" });
-      $(".reel-body", card)!.append(b);
+      const b = Object.assign(document.createElement("div"), { className: "burst", innerHTML: icon("bookmark", 72) });
+      b.style.left = `${e.clientX}px`;
+      b.style.top = `${e.clientY}px`;
+      b.querySelector("svg")?.setAttribute("fill", "currentColor");
+      document.body.append(b);
       setTimeout(() => b.remove(), 700);
       lastTap = 0;
     } else lastTap = now;
   });
 };
+
+// ── range inputs: paint the filled part of the track ─────────────────────
+const fillRange = (r: HTMLInputElement) => {
+  const min = Number(r.min || 0);
+  const max = Number(r.max || 100);
+  r.style.setProperty("--fill", `${((Number(r.value) - min) / (max - min || 1)) * 100}%`);
+};
+document.addEventListener("input", (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.type === "range") fillRange(t);
+});
+// Simulators re-render their controls; batch the refill into one frame.
+let fillRaf = 0;
+new MutationObserver(() => {
+  fillRaf ||= requestAnimationFrame(() => {
+    fillRaf = 0;
+    $$<HTMLInputElement>('input[type="range"]').forEach(fillRange);
+  });
+}).observe(document.body, { childList: true, subtree: true });
 
 // ── lazy islands ──────────────────────────────────────────────────────────
 const islands = () => {
