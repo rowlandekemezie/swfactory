@@ -1,0 +1,190 @@
+import type { QueryDatabaseClient } from "@alchemy.run/cloudflare/D1/QueryDatabase";
+import * as Effect from "effect/Effect";
+import { factoryScore } from "../domain/classify.ts";
+import type { Item, Kind } from "../domain/model.ts";
+
+interface Row {
+  id: string;
+  kind: Kind;
+  title: string;
+  url: string;
+  source: string;
+  author: string | null;
+  summary: string;
+  tags: string;
+  published_at: number;
+  ingested_at: number;
+  relevance: number;
+  points: number | null;
+  comments: number | null;
+  discuss_url: string | null;
+}
+
+const toItem = (r: Row): Item => ({
+  id: r.id,
+  kind: r.kind,
+  title: r.title,
+  url: r.url,
+  source: r.source,
+  author: r.author,
+  summary: r.summary,
+  tags: JSON.parse(r.tags) as string[],
+  publishedAt: r.published_at,
+  ingestedAt: r.ingested_at,
+  relevance: r.relevance,
+  points: r.points,
+  comments: r.comments,
+  discussUrl: r.discuss_url,
+});
+
+export type Ranked = Item & { score: number };
+/**
+ * Rank by factory score, then enforce diversity: at most two items per source (one per
+ * release repo) before everything else, so one chatty repo can't take over the line.
+ */
+const rank = (items: Item[], now = Date.now()): Ranked[] => {
+  const sorted = items.map((i) => ({ ...i, score: factoryScore(i, now) })).sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt);
+  const seen = new Map<string, number>();
+  const head: Ranked[] = [];
+  const tail: Ranked[] = [];
+  for (const i of sorted) {
+    const n = seen.get(i.source) ?? 0;
+    seen.set(i.source, n + 1);
+    (n < (i.kind === "release" ? 1 : 2) ? head : tail).push(i);
+  }
+  return [...head, ...tail];
+};
+
+const COLS = "id, kind, title, url, source, author, summary, tags, published_at, ingested_at, relevance, points, comments, discuss_url";
+
+export interface FeedQuery {
+  kind?: Kind | undefined;
+  tag?: string | undefined;
+  sort?: "hot" | "new" | undefined;
+  limit?: number | undefined;
+}
+
+export const makeItems = (db: QueryDatabaseClient) => {
+  const feed = (q: FeedQuery) =>
+    Effect.gen(function* () {
+      const where: string[] = [];
+      const binds: unknown[] = [];
+      if (q.kind) where.push("kind = ?"), binds.push(q.kind);
+      if (q.tag) where.push("EXISTS (SELECT 1 FROM json_each(items.tags) WHERE value = ?)"), binds.push(q.tag);
+      const sql = `SELECT ${COLS} FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY published_at DESC LIMIT ?`;
+      const res = yield* db
+        .prepare(sql)
+        .bind(...binds, q.sort === "new" ? (q.limit ?? 60) : 400)
+        .all<Row>();
+      const items = res.results.map(toItem);
+      return q.sort === "new"
+        ? items.map((i) => ({ ...i, score: factoryScore(i) }))
+        : rank(items).slice(0, q.limit ?? 60);
+    });
+
+  const get = (id: string) =>
+    db
+      .prepare(`SELECT ${COLS} FROM items WHERE id = ?`)
+      .bind(id)
+      .first<Row>()
+      .pipe(Effect.map((r) => (r ? { ...toItem(r), score: factoryScore(toItem(r)) } : null)));
+
+  /** FTS5 search with bm25 ranking and highlighted snippets. */
+  const search = (q: string, limit = 30) => {
+    const terms = q
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s@.-]/gu, " ")
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 8);
+    if (!terms.length) return Effect.succeed([] as Array<Ranked & { snippet: string }>);
+    const match = terms.map((t) => `"${t.replace(/"/g, "")}"*`).join(" ");
+    return db
+      .prepare(
+        `SELECT ${COLS.split(", ").map((c) => "items." + c).join(", ")},
+                snippet(items_fts, 1, '<mark>', '</mark>', '…', 18) AS snippet
+         FROM items_fts JOIN items ON items.rowid = items_fts.rowid
+         WHERE items_fts MATCH ? ORDER BY bm25(items_fts, 4.0, 1.0, 2.0, 1.0) LIMIT ?`,
+      )
+      .bind(match, limit)
+      .all<Row & { snippet: string }>()
+      .pipe(Effect.map((r) => r.results.map((row) => ({ ...toItem(row), score: factoryScore(toItem(row)), snippet: row.snippet }))));
+  };
+
+  /** Items sharing the most tags with `item`, most recent first. */
+  const related = (item: Item, limit = 6) =>
+    item.tags.length === 0
+      ? Effect.succeed([] as Ranked[])
+      : db
+          .prepare(
+            `SELECT ${COLS}, (SELECT count(*) FROM json_each(items.tags) WHERE value IN (${item.tags.map(() => "?").join(",")})) AS overlap
+             FROM items WHERE id != ? ORDER BY overlap DESC, published_at DESC LIMIT ?`,
+          )
+          .bind(...item.tags, item.id, limit)
+          .all<Row>()
+          .pipe(Effect.map((r) => r.results.map((row) => ({ ...toItem(row), score: factoryScore(toItem(row)) }))));
+
+  const upsertAll = (items: ReadonlyArray<Item>) =>
+    items.length === 0
+      ? Effect.succeed(0)
+      : db
+          .batch(
+            items.map((i) =>
+              db
+                .prepare(
+                  `INSERT INTO items (${COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT(id) DO UPDATE SET
+                     points      = coalesce(excluded.points, items.points),
+                     comments    = coalesce(excluded.comments, items.comments),
+                     discuss_url = coalesce(excluded.discuss_url, items.discuss_url),
+                     summary     = CASE WHEN items.summary = '' THEN excluded.summary ELSE items.summary END,
+                     relevance   = max(items.relevance, excluded.relevance),
+                     tags        = CASE WHEN length(excluded.tags) > length(items.tags) THEN excluded.tags ELSE items.tags END`,
+                )
+                .bind(
+                  i.id, i.kind, i.title, i.url, i.source, i.author, i.summary, JSON.stringify(i.tags),
+                  i.publishedAt, i.ingestedAt, i.relevance, i.points, i.comments, i.discussUrl,
+                ),
+            ),
+          )
+          .pipe(Effect.map(() => items.length));
+
+  const count = db.prepare("SELECT count(*) AS n FROM items").first<{ n: number }>().pipe(Effect.map((r) => r?.n ?? 0));
+
+  const stats = Effect.gen(function* () {
+    const kinds = yield* db.prepare("SELECT kind, count(*) AS n FROM items GROUP BY kind").all<{ kind: Kind; n: number }>();
+    const tags = yield* db
+      .prepare("SELECT value AS tag, count(*) AS n FROM items, json_each(items.tags) GROUP BY value ORDER BY n DESC")
+      .all<{ tag: string; n: number }>();
+    const week = yield* db
+      .prepare("SELECT count(*) AS n FROM items WHERE published_at > ?")
+      .bind(Date.now() - 7 * 864e5)
+      .first<{ n: number }>();
+    const last = yield* db.prepare("SELECT max(finished_at) AS t FROM ingest_runs").first<{ t: number | null }>();
+    return {
+      kinds: Object.fromEntries(kinds.results.map((k) => [k.kind, k.n])) as Partial<Record<Kind, number>>,
+      tags: tags.results,
+      week: week?.n ?? 0,
+      lastIngest: last?.t ?? null,
+    };
+  });
+
+  const runs = (limit = 40) =>
+    db
+      .prepare("SELECT source, ok, fetched, kept, ms, error, started_at, finished_at FROM ingest_runs ORDER BY id DESC LIMIT ?")
+      .bind(limit)
+      .all<{ source: string; ok: number; fetched: number; kept: number; ms: number; error: string | null; started_at: number; finished_at: number }>()
+      .pipe(Effect.map((r) => r.results));
+
+  const recordRun = (r: { source: string; ok: boolean; fetched: number; kept: number; ms: number; error: string | null; startedAt: number }) =>
+    db
+      .prepare("INSERT INTO ingest_runs (started_at, finished_at, source, ok, fetched, kept, ms, error) VALUES (?,?,?,?,?,?,?,?)")
+      .bind(r.startedAt, r.startedAt + r.ms, r.source, r.ok ? 1 : 0, r.fetched, r.kept, r.ms, r.error)
+      .run();
+
+  const pruneRuns = db.prepare("DELETE FROM ingest_runs WHERE id NOT IN (SELECT id FROM ingest_runs ORDER BY id DESC LIMIT 500)").run();
+
+  return { feed, get, search, related, upsertAll, count, stats, runs, recordRun, pruneRuns };
+};
+
+export type Items = ReturnType<typeof makeItems>;

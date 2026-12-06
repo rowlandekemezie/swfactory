@@ -1,0 +1,41 @@
+export type Kind = "paper" | "release" | "discussion" | "post";
+
+export const KINDS: ReadonlyArray<{ id: Kind; label: string; glyph: string }> = [
+  { id: "paper", label: "Papers", glyph: "∂" },
+  { id: "release", label: "Releases", glyph: "⇡" },
+  { id: "discussion", label: "Threads", glyph: "¶" },
+  { id: "post", label: "Posts", glyph: "§" },
+];
+
+export interface Item {
+  id: string;
+  kind: Kind;
+  title: string;
+  url: string;
+  source: string;
+  author: string | null;
+  summary: string;
+  tags: string[];
+  publishedAt: number;
+  ingestedAt: number;
+  relevance: number;
+  points: number | null;
+  comments: number | null;
+  discussUrl: string | null;
+}
+
+/** Topic taxonomy. Order matters for display. */
+export const TOPICS = [
+  { id: "harness", label: "harness", hue: 38 },
+  { id: "evals", label: "evals", hue: 190 },
+  { id: "context", label: "context", hue: 265 },
+  { id: "sandbox", label: "sandbox", hue: 0 },
+  { id: "multi-agent", label: "multi-agent", hue: 310 },
+  { id: "benchmarks", label: "benchmarks", hue: 150 },
+  { id: "tooling", label: "tooling", hue: 210 },
+  { id: "factory", label: "factory", hue: 85 },
+  { id: "mcp", label: "mcp", hue: 20 },
+  { id: "security", label: "security", hue: 350 },
+  { id: "cost", label: "cost", hue: 55 },
+] as const;
+export type Topic = (typeof TOPICS)[number]["id"];

@@ -1,0 +1,7 @@
+node_modules/
+.alchemy/
+public/js/
+src/generated/
+.env
+.env.*
+*.log

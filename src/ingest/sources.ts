@@ -1,0 +1,224 @@
+import type { Kind } from "../domain/model.ts";
+import { attr, blocks, stripHtml, text, truncate } from "./xml.ts";
+
+/** A normalized record straight out of a feed, before classification. */
+export interface Raw {
+  id: string;
+  kind: Kind;
+  title: string;
+  url: string;
+  source: string;
+  author: string | null;
+  summary: string;
+  publishedAt: number;
+  points: number | null;
+  comments: number | null;
+  discussUrl: string | null;
+  /** Curated sources skip the relevance gate. */
+  trusted?: boolean;
+}
+
+export interface Source {
+  name: string;
+  url: string;
+  parse: (body: string) => Raw[];
+}
+
+export const fnv1a = (s: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+};
+
+const ARXIV_ID = /arxiv\.org\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})/i;
+export const arxivId = (url: string) => ARXIV_ID.exec(url)?.[1] ?? null;
+
+export const canonicalUrl = (u: string) => {
+  try {
+    const url = new URL(u);
+    url.hash = "";
+    for (const k of [...url.searchParams.keys()]) if (/^(utm_|ref$|source$)/.test(k)) url.searchParams.delete(k);
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    return u;
+  }
+};
+
+// ── arXiv ────────────────────────────────────────────────────────────────
+const ARXIV_QUERY =
+  '(cat:cs.SE OR cat:cs.AI OR cat:cs.CL OR cat:cs.LG) AND (abs:"coding agent" OR abs:"coding agents" OR abs:"software engineering agent" OR abs:"agent harness" OR abs:"SWE-bench" OR abs:"agentic coding" OR abs:"repository-level" OR ti:"software agent")';
+
+export const parseArxiv = (xml: string): Raw[] =>
+  blocks(xml, "entry").flatMap((e) => {
+    const idUrl = text(e, "id");
+    const id = arxivId(idUrl);
+    if (!id) return [];
+    const authors = blocks(e, "author").map((a) => text(a, "name"));
+    return [
+      {
+        id: `arxiv:${id}`,
+        kind: "paper" as const,
+        title: text(e, "title").replace(/\s+/g, " "),
+        url: `https://arxiv.org/abs/${id}`,
+        source: "arXiv",
+        author: authors.length > 2 ? `${authors[0]} et al.` : authors.join(", ") || null,
+        summary: truncate(text(e, "summary").replace(/\s+/g, " "), 900),
+        publishedAt: Date.parse(text(e, "published")) || Date.now(),
+        points: null,
+        comments: null,
+        discussUrl: null,
+      },
+    ];
+  });
+
+export const arxiv: Source = {
+  name: "arXiv",
+  url: `https://export.arxiv.org/api/query?search_query=${encodeURIComponent(ARXIV_QUERY)}&sortBy=submittedDate&sortOrder=descending&max_results=60`,
+  parse: parseArxiv,
+};
+
+// ── Hacker News (Algolia) ────────────────────────────────────────────────
+interface HnHit {
+  objectID: string;
+  title?: string | null;
+  url?: string | null;
+  author?: string | null;
+  points?: number | null;
+  num_comments?: number | null;
+  created_at_i?: number;
+  story_text?: string | null;
+}
+
+export const parseHn = (body: string): Raw[] => {
+  const data = JSON.parse(body) as { hits?: HnHit[] };
+  return (data.hits ?? []).flatMap((h) => {
+    if (!h.title || !h.created_at_i) return [];
+    const discuss = `https://news.ycombinator.com/item?id=${h.objectID}`;
+    const url = h.url ? canonicalUrl(h.url) : discuss;
+    const ax = arxivId(url);
+    return [
+      {
+        id: ax ? `arxiv:${ax}` : `hn:${h.objectID}`,
+        kind: ax ? ("paper" as const) : ("discussion" as const),
+        title: h.title,
+        url: ax ? `https://arxiv.org/abs/${ax}` : url,
+        source: ax ? "arXiv" : "Hacker News",
+        author: h.author ?? null,
+        summary: h.story_text ? truncate(stripHtml(h.story_text), 600) : "",
+        publishedAt: h.created_at_i * 1000,
+        points: h.points ?? 0,
+        comments: h.num_comments ?? 0,
+        discussUrl: discuss,
+      },
+    ];
+  });
+};
+
+const HN_QUERIES = ["coding agent", "agent harness", "claude code", "codex cli", "software factory", "SWE-bench", "MCP server", "agentic coding", "context engineering"];
+export const hn: Source[] = HN_QUERIES.map((q) => ({
+  name: `HN: ${q}`,
+  url: `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(`"${q}"`)}&tags=story&numericFilters=points%3E15&hitsPerPage=25`,
+  parse: parseHn,
+}));
+
+// ── GitHub releases (Atom) ───────────────────────────────────────────────
+const PRERELEASE = /(alpha|beta|nightly|canary|preview|rc\.?\d*|snapshot|dev)\b/i;
+
+export const releaseTitle = (repo: string, tag: string, title: string) => {
+  const name = repo.split("/")[1]!;
+  const t = title.replace(/^release\s+/i, "").trim() || tag;
+  if (t.toLowerCase().startsWith(name.toLowerCase()) || t.startsWith("@")) return t;
+  if (t === tag || t.includes(tag) || /^v?\d/.test(t)) return `${name} ${t}`;
+  return `${name} ${tag}: ${t}`;
+};
+
+export const parseGithubReleases = (repo: string) => (xml: string): Raw[] =>
+  blocks(xml, "entry")
+    .flatMap((e) => {
+      const link = attr(e, "link", "href") || text(e, "id");
+      let tag = link.split("/").pop() ?? "";
+      try {
+        tag = decodeURIComponent(tag);
+      } catch {}
+      const title = text(e, "title") || tag;
+      if (PRERELEASE.test(tag) || PRERELEASE.test(title)) return [];
+      return [
+        {
+          id: `gh:${repo}@${tag}`,
+          kind: "release" as const,
+          title: releaseTitle(repo, tag, title),
+          url: link,
+          source: repo,
+          author: text(blocks(e, "author")[0] ?? "", "name") || null,
+          summary: truncate(stripHtml(text(e, "content")), 700),
+          publishedAt: Date.parse(text(e, "updated")) || Date.now(),
+          points: null,
+          comments: null,
+          discussUrl: null,
+          trusted: true,
+        },
+      ];
+    })
+    .slice(0, 2);
+
+export const RELEASE_REPOS = [
+  "anthropics/claude-code",
+  "openai/codex",
+  "All-Hands-AI/OpenHands",
+  "SWE-agent/SWE-agent",
+  "Aider-AI/aider",
+  "modelcontextprotocol/specification",
+  "google-gemini/gemini-cli",
+  "sst/opencode",
+  "Effect-TS/effect",
+  "cloudflare/workers-sdk",
+];
+export const releases: Source[] = RELEASE_REPOS.map((repo) => ({
+  name: `GitHub: ${repo}`,
+  url: `https://github.com/${repo}/releases.atom`,
+  parse: parseGithubReleases(repo),
+}));
+
+// ── Blogs (RSS 2.0 or Atom) ──────────────────────────────────────────────
+export const parseFeed = (name: string) => (xml: string): Raw[] => {
+  const isAtom = /<feed[\s>]/.test(xml);
+  const entries = isAtom ? blocks(xml, "entry") : blocks(xml, "item");
+  return entries.slice(0, 30).flatMap((e) => {
+    const url = isAtom ? attr(e, "link", "href", (t) => !/rel=["'](?!alternate)/.test(t)) : text(e, "link");
+    const title = stripHtml(text(e, "title"));
+    if (!url || !title) return [];
+    const body = isAtom ? text(e, "summary") || text(e, "content") : text(e, "description") || text(e, "content:encoded");
+    const date = isAtom ? text(e, "published") || text(e, "updated") : text(e, "pubDate") || text(e, "dc:date");
+    const curl = canonicalUrl(url);
+    return [
+      {
+        id: `rss:${fnv1a(curl)}`,
+        kind: "post" as const,
+        title,
+        url: curl,
+        source: name,
+        author: (isAtom ? text(blocks(e, "author")[0] ?? "", "name") : text(e, "dc:creator") || text(e, "author")) || null,
+        summary: truncate(stripHtml(body), 600),
+        publishedAt: Date.parse(date) || Date.now(),
+        points: null,
+        comments: null,
+        discussUrl: null,
+      },
+    ];
+  });
+};
+
+export const BLOGS: ReadonlyArray<[name: string, url: string]> = [
+  ["Simon Willison", "https://simonwillison.net/atom/everything/"],
+  ["Latent Space", "https://www.latent.space/feed"],
+  ["Lilian Weng", "https://lilianweng.github.io/index.xml"],
+  ["Hugging Face", "https://huggingface.co/blog/feed.xml"],
+  ["GitHub Blog", "https://github.blog/feed/"],
+  ["Cloudflare Blog", "https://blog.cloudflare.com/rss/"],
+];
+export const blogs: Source[] = BLOGS.map(([name, url]) => ({ name, url, parse: parseFeed(name) }));
+
+export const ALL_SOURCES: Source[] = [arxiv, ...hn, ...releases, ...blogs];
