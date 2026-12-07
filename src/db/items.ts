@@ -1,7 +1,7 @@
 import type { QueryDatabaseClient } from "@alchemy.run/cloudflare/D1/QueryDatabase";
 import * as Effect from "effect/Effect";
 import { factoryScore } from "../domain/classify.ts";
-import type { Item, Kind } from "../domain/model.ts";
+import type { Item, ItemImage, Kind } from "../domain/model.ts";
 
 interface Row {
   id: string;
@@ -18,7 +18,14 @@ interface Row {
   points: number | null;
   comments: number | null;
   discuss_url: string | null;
+  image?: string | null;
+  image_kind?: string | null;
+  image_caption?: string | null;
+  image_credit?: string | null;
 }
+
+/** `generic` marks a site-wide default preview: remembered so it is never picked again, never shown. */
+const SHOWN = new Set(["figure", "og", "mark"]);
 
 const toItem = (r: Row): Item => ({
   id: r.id,
@@ -35,6 +42,7 @@ const toItem = (r: Row): Item => ({
   points: r.points,
   comments: r.comments,
   discussUrl: r.discuss_url,
+  image: r.image && SHOWN.has(r.image_kind ?? "") ? { url: r.image, kind: r.image_kind as ItemImage["kind"], caption: r.image_caption ?? null, credit: r.image_credit ?? null } : null,
 });
 
 export type Ranked = Item & { score: number };
@@ -55,7 +63,8 @@ const rank = (items: Item[], now = Date.now()): Ranked[] => {
   return [...head, ...tail];
 };
 
-const COLS = "id, kind, title, url, source, author, summary, tags, published_at, ingested_at, relevance, points, comments, discuss_url";
+const BASE_COLS = "id, kind, title, url, source, author, summary, tags, published_at, ingested_at, relevance, points, comments, discuss_url";
+const COLS = `${BASE_COLS}, image, image_kind, image_caption, image_credit`;
 
 export interface FeedQuery {
   kind?: Kind | undefined;
@@ -132,7 +141,7 @@ export const makeItems = (db: QueryDatabaseClient) => {
             items.map((i) =>
               db
                 .prepare(
-                  `INSERT INTO items (${COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                  `INSERT INTO items (${BASE_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                    ON CONFLICT(id) DO UPDATE SET
                      points      = coalesce(excluded.points, items.points),
                      comments    = coalesce(excluded.comments, items.comments),
@@ -185,7 +194,49 @@ export const makeItems = (db: QueryDatabaseClient) => {
 
   const pruneRuns = db.prepare("DELETE FROM ingest_runs WHERE id NOT IN (SELECT id FROM ingest_runs ORDER BY id DESC LIMIT 500)").run();
 
-  return { feed, get, search, related, upsertAll, count, stats, runs, recordRun, pruneRuns };
+  /** Items still waiting for a picture, newest first; transient failures wait a day. */
+  const picturePending = (limit: number, now = Date.now()) =>
+    db
+      .prepare("SELECT id, kind, url FROM items WHERE image IS NULL AND (image_checked_at IS NULL OR image_checked_at < ?) ORDER BY published_at DESC LIMIT ?")
+      .bind(now - 864e5, limit)
+      .all<{ id: string; kind: string; url: string }>()
+      .pipe(Effect.map((r) => r.results));
+
+  const setPicture = (id: string, p: ItemImage | null) =>
+    db
+      .prepare("UPDATE items SET image = ?, image_kind = ?, image_caption = ?, image_credit = ?, image_checked_at = ? WHERE id = ?")
+      .bind(p?.url ?? "", p?.kind ?? null, p?.caption ?? null, p?.credit ?? null, Date.now(), id)
+      .run();
+
+  const deferPicture = (id: string) => db.prepare("UPDATE items SET image_checked_at = ? WHERE id = ?").bind(Date.now(), id).run();
+
+  /**
+   * A publisher preview shared by several pages is a site-wide default (a logo card), not this
+   * page's picture. Clear every use of it.
+   */
+  const dropSharedPreviews = db
+    .prepare(
+      `UPDATE items SET image_kind = 'generic' WHERE image_kind = 'og' AND image IN
+         (SELECT image FROM items WHERE image_kind IN ('og', 'generic') GROUP BY image HAVING count(*) > 1)`,
+    )
+    .run();
+
+  const pictureOf = (id: string) =>
+    db
+      .prepare("SELECT image, image_kind FROM items WHERE id = ?")
+      .bind(id)
+      .first<{ image: string | null; image_kind: string | null }>()
+      .pipe(Effect.map((r) => (r?.image && SHOWN.has(r.image_kind ?? "") ? { url: r.image, kind: r.image_kind as ItemImage["kind"] } : null)));
+
+  /** Recent papers with figures, for the home shelf. */
+  const figures = (limit = 10) =>
+    db
+      .prepare(`SELECT ${COLS} FROM items WHERE image_kind = 'figure' AND image != '' ORDER BY published_at DESC LIMIT ?`)
+      .bind(limit)
+      .all<Row>()
+      .pipe(Effect.map((r) => r.results.map((row) => ({ ...toItem(row), score: factoryScore(toItem(row)) }))));
+
+  return { feed, get, search, related, upsertAll, count, stats, runs, recordRun, pruneRuns, picturePending, setPicture, deferPicture, dropSharedPreviews, pictureOf, figures };
 };
 
 export type Items = ReturnType<typeof makeItems>;

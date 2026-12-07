@@ -6,7 +6,8 @@ import type { Items } from "./db/items.ts";
 import { KINDS, TOPICS, type Kind } from "./domain/model.ts";
 import { refine } from "./ingest/pipeline.ts";
 import { fnv1a } from "./ingest/sources.ts";
-import { JS_ENTRY } from "./generated/assets.ts";
+import { BUILD } from "./generated/assets.ts";
+import { imgUrl } from "./img.ts";
 import { page } from "./render/layout.ts";
 import * as P from "./render/pages.ts";
 import * as T from "./render/text.ts";
@@ -64,7 +65,7 @@ export const route = (req: Request, items: Items) =>
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const sp = url.searchParams;
     const html = (title: string, body: ReturnType<typeof P.home>, extra: Partial<Parameters<typeof page>[0]> = {}, status = 200) =>
-      respond(req, page({ title, path, body, ...extra }), H_HTML, status);
+      respond(req, page({ title, path, body, origin: url.origin, ...extra }), H_HTML, status);
 
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     yield* ensureSeeded(items);
@@ -80,12 +81,18 @@ export const route = (req: Request, items: Items) =>
       const list = yield* items.feed({ ...q, limit: 60 });
       if (isTerminal(req)) return respond(req, T.terminalHome(list), H_TEXT);
       const stats = yield* items.stats;
-      return html("swfactory", P.home({ items: list, stats, q }), {
+      const plain = !q.kind && !q.tag && q.view === "list";
+      const figures = plain ? yield* items.figures(10) : [];
+      return html("swfactory", P.home({ items: list, figures, stats, q }), {
         jsonLd: { "@context": "https://schema.org", "@type": "WebSite", name: "swfactory", url: "https://swfactory.xyz", potentialAction: { "@type": "SearchAction", target: "https://swfactory.xyz/search?q={q}", "query-input": "required name=q" } },
       });
     }
     if (path === "/reels") {
-      const list = yield* items.feed({ tag: parseTag(sp.get("tag")), kind: parseKind(sp.get("kind")), limit: 60 });
+      const feed = yield* items.feed({ tag: parseTag(sp.get("tag")), kind: parseKind(sp.get("kind")), limit: 60 });
+      // ?start=<id> opens the stories at that item (from the figures shelf or a shared link).
+      const startId = sp.get("start");
+      const first = startId ? (feed.find((i) => i.id === startId) ?? (yield* items.get(startId))) : null;
+      const list = first ? [first, ...feed.filter((i) => i.id !== first.id)] : feed;
       return html("Reels", P.reels(list), { bodyClass: "reels-body", htmlClass: "reels-page", description: "Swipe through the software factory: papers, releases and threads, one card at a time." });
     }
     if (path.startsWith("/i/")) {
@@ -93,8 +100,10 @@ export const route = (req: Request, items: Items) =>
       const item = yield* items.get(id);
       if (!item) return html("Not found", P.notFound(path), { noindex: true }, 404);
       const related = yield* items.related(item);
+      const pic = item.image && item.image.kind !== "mark" ? imgUrl(item, 1200, "jpg") : undefined;
       return html(item.title, P.itemPage(item, related), {
         description: item.summary.slice(0, 200) || item.title,
+        ...(pic ? { image: pic, imageAlt: item.image?.caption ?? item.title } : {}),
         jsonLd: item.kind === "paper" ? { "@context": "https://schema.org", "@type": "ScholarlyArticle", headline: item.title, author: item.author, url: item.url, datePublished: new Date(item.publishedAt).toISOString() } : undefined,
       });
     }
@@ -108,12 +117,12 @@ export const route = (req: Request, items: Items) =>
       const [runs, count] = yield* Effect.all([items.runs(60), items.count]);
       return html("Status", P.statusPage(runs, count));
     }
-    if (path === "/about") return html("About", P.aboutPage(), { description: "How swfactory is built, its open API, and how ranking works." });
+    if (path === "/about") return html("About", P.aboutPage(), { description: "How swfactory is built, its open API, and how ranking works.", image: "/og/about.png" });
 
     // ── learn ──
     if (path === "/learn") {
       if (isTerminal(req)) return respond(req, T.terminalLearn(), H_TEXT);
-      return html("Learn", P.learnIndex(), { description: "Hands-on tracks on harness engineering, evals and building the software factory." });
+      return html("Learn", P.learnIndex(), { description: "Hands-on tracks on harness engineering, evals and building the software factory.", image: "/og/learn.png" });
     }
     const lm = /^\/learn\/([a-z0-9-]+)\/([a-z0-9-]+?)(\.md)?$/.exec(path);
     if (lm) {
@@ -123,6 +132,7 @@ export const route = (req: Request, items: Items) =>
       if (lm[3] || isTerminal(req)) return respond(req, P.rawLesson(t, l), { "content-type": "text/markdown; charset=utf-8" }, 200, CACHE_STATIC);
       return html(l.title, P.lessonPage(t, l), {
         description: l.summary,
+        image: `/og/${t.slug}-${l.slug}.png`,
         alternates: [{ type: "text/markdown", href: `${path}.md`, title: "Markdown" }],
         jsonLd: { "@context": "https://schema.org", "@type": "LearningResource", name: l.title, description: l.summary, timeRequired: `PT${l.minutes}M`, isPartOf: t.title },
       });
@@ -132,10 +142,10 @@ export const route = (req: Request, items: Items) =>
       const t = tracks.find((x) => x.slug === tm[1]);
       if (t) return Response.redirect(`${url.origin}/learn/${t.slug}/${t.lessons[0]!.slug}`, 302);
     }
-    if (path === "/glossary") return html("Glossary", P.glossaryPage(), { description: `${glossary.length} terms for harness engineering and the software factory.` });
-    if (path === "/lab") return html("Lab", P.labIndex());
-    if (path === "/lab/harness") return html("Harness simulator", P.harnessLab(), { description: "Interactive Monte-Carlo simulator of a coding agent's harness: tools, context, compaction, verification." });
-    if (path === "/lab/factory") return html("Factory floor", P.factoryLab(), { description: "Animated software-factory pipeline simulator: agents, verifiers, reviewers, WIP and lead time." });
+    if (path === "/glossary") return html("Glossary", P.glossaryPage(), { description: `${glossary.length} terms for harness engineering and the software factory.`, image: "/og/glossary.png" });
+    if (path === "/lab") return html("Lab", P.labIndex(), { image: "/og/lab.png" });
+    if (path === "/lab/harness") return html("Harness simulator", P.harnessLab(), { description: "Interactive Monte-Carlo simulator of a coding agent's harness: tools, context, compaction, verification.", image: "/og/lab-harness.png" });
+    if (path === "/lab/factory") return html("Factory floor", P.factoryLab(), { description: "Animated software-factory pipeline simulator: agents, verifiers, reviewers, WIP and lead time.", image: "/og/lab-factory.png" });
 
     // ── machine-readable ──
     if (path === "/api/items.json") {
@@ -168,7 +178,6 @@ export const route = (req: Request, items: Items) =>
   });
 
 /** Edge cache in front of `route`: Cache API hit → instant; miss → render + background put. */
-const BUILD = JS_ENTRY.replace(/^.*app-|\.js$/g, "");
 
 export const cached = (req: Request, render: Effect.Effect<Response, unknown, any>, waitUntil: (p: Promise<unknown>) => void) =>
   Effect.gen(function* () {

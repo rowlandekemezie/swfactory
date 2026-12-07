@@ -4,6 +4,7 @@ import * as Schedule from "effect/Schedule";
 import { classify, isRelevant } from "../domain/classify.ts";
 import type { Item } from "../domain/model.ts";
 import type { Items } from "../db/items.ts";
+import { findPicture, type Target } from "./images.ts";
 import { ALL_SOURCES, type Raw, type Source } from "./sources.ts";
 
 export class FetchError extends Data.TaggedError("FetchError")<{ readonly url: string; readonly reason: string }> {}
@@ -66,3 +67,39 @@ export const ingestAll = (items: Items, sources: ReadonlyArray<Source> = ALL_SOU
     Effect.tap(() => items.pruneRuns),
     Effect.withSpan("ingest.all"),
   );
+
+export interface PictureReport {
+  looked: number;
+  found: number;
+  none: number;
+  retry: number;
+}
+
+/**
+ * Give recent items a picture. Runs on its own cron so the feed fetch keeps its
+ * subrequest budget: at most ~4 papers (arXiv asks for a request every 3 seconds)
+ * and ~10 pages per run, newest first. Older items backfill over successive runs.
+ */
+export const enrichPictures = (items: Items, budget = { papers: 4, pages: 10 }) =>
+  Effect.gen(function* () {
+    const pending = yield* items.picturePending(80);
+    const marks = pending.filter((p) => p.kind === "release");
+    const papers = pending.filter((p) => p.kind === "paper").slice(0, budget.papers);
+    const pages = pending.filter((p) => p.kind === "post" || p.kind === "discussion").slice(0, budget.pages);
+    const report: PictureReport = { looked: 0, found: 0, none: 0, retry: 0 };
+    const settle = (t: Target) =>
+      findPicture(t).pipe(
+        Effect.flatMap((p) => {
+          report.looked++;
+          if (p === "retry") return report.retry++, items.deferPicture(t.id);
+          p ? report.found++ : report.none++;
+          return items.setPicture(t.id, p);
+        }),
+        Effect.catch(() => Effect.void),
+      );
+    yield* Effect.forEach(marks, settle, { concurrency: 8, discard: true });
+    yield* Effect.forEach(pages, settle, { concurrency: 4, discard: true });
+    yield* Effect.forEach(papers, (t, n) => (n ? Effect.sleep("3 seconds") : Effect.void).pipe(Effect.andThen(settle(t))), { discard: true });
+    yield* items.dropSharedPreviews;
+    return report;
+  }).pipe(Effect.withSpan("ingest.pictures"));

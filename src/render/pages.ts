@@ -5,6 +5,7 @@ import { KINDS, TOPICS, type Item, type Kind } from "../domain/model.ts";
 import { html, raw, type Raw } from "../lib/html.ts";
 import { icon, type IconName } from "../lib/icons.ts";
 import { renderMarkdown } from "../lib/md.ts";
+import { imgUrl } from "../img.ts";
 import { SITE } from "./layout.ts";
 
 // ── helpers ──────────────────────────────────────────────────────────────
@@ -27,6 +28,25 @@ const domain = (u: string) => {
 const longDate = (t: number) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 export const itemHref = (id: string) => `/i/${encodeURIComponent(id)}`;
 const vt = (id: string) => `t${id.replace(/[^a-z0-9]/gi, "").slice(-24)}`;
+
+// ── pictures ─────────────────────────────────────────────────────────────
+/** Shown pictures: paper figures and publisher previews. Marks are source logos, not pictures. */
+const hasPic = (i: Item) => i.image?.kind === "figure" || i.image?.kind === "og";
+/** `<img>` for an item's picture; `sizes` is the CSS width it renders at. */
+const picImg = (i: Item, sizes: string, widths: Array<240 | 480 | 960 | 1200>, opts: { eager?: boolean; alt?: string } = {}) =>
+  html`<img src="${imgUrl(i, widths[widths.length - 1]!)}" srcset="${widths.map((w) => `${imgUrl(i, w)} ${w}w`).join(", ")}" sizes="${sizes}" width="16" height="9" alt="${opts.alt ?? ""}"${raw(opts.eager ? ' fetchpriority="high"' : ' loading="lazy"')} decoding="async">`;
+const mark = (i: Item) => (i.image?.kind === "mark" ? html`<img class="src-mark" src="${imgUrl(i, 96)}" width="16" height="16" alt="" loading="lazy" decoding="async">` : "");
+/** "CC BY 4.0" → its deed. */
+const licenseHref = (credit: string) => {
+  const m = /CC (BY(?:-NC)?(?:-SA)?|0)\s*([\d.]+)?/.exec(credit);
+  if (!m) return null;
+  return m[1] === "0" ? "https://creativecommons.org/publicdomain/zero/1.0/" : `https://creativecommons.org/licenses/${m[1]!.toLowerCase()}/${m[2] ?? "4.0"}/`;
+};
+const credit = (c: string) => {
+  const href = licenseHref(c);
+  const lic = /CC (?:BY(?:-NC)?(?:-SA)?|0)(?:\s*[\d.]+)?/.exec(c)?.[0];
+  return href && lic ? html`${c.slice(0, c.indexOf(lic))}<a href="${href}" rel="license noopener" target="_blank">${lic}</a>` : c;
+};
 const I = (name: IconName, size = 16) => raw(icon(name, size));
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Bot accounts (github-actions[bot]) are not authors. */
@@ -51,22 +71,25 @@ const saveButton = (id: string) =>
   html`<button class="save" type="button" data-save="${id}" aria-pressed="false" aria-label="Save" title="Save (s)">${I("bookmark")}</button>`;
 
 // ── feed ─────────────────────────────────────────────────────────────────
-export const feedRow = (i: Ranked, now = Date.now()) => html`<li class="row" data-id="${i.id}" data-url="${i.url}" data-href="${itemHref(i.id)}">
+export const feedRow = (i: Ranked, now = Date.now()) => html`<li class="row${hasPic(i) ? ` has-pic` : ""}" data-id="${i.id}" data-url="${i.url}" data-href="${itemHref(i.id)}">
   <div>
     <h2><a href="${itemHref(i.id)}" style="view-transition-name:${vt(i.id)}">${Q(i.title)}</a></h2>
     <div class="meta">
       ${kindLabel(i.kind)}
-      <span>${sourceOf(i)}</span>
+      <span class="src">${mark(i)}${sourceOf(i)}</span>
       <time datetime="${new Date(i.publishedAt).toISOString()}" title="${new Date(i.publishedAt).toUTCString()}">${ago(i.publishedAt, now)} ago</time>
       ${i.discussUrl ? html`<a href="${i.discussUrl}" rel="noopener" target="_blank">${plural(i.comments ?? 0, "comment")}</a>` : ""}
     </div>
     ${i.summary ? html`<p class="tl">${Q(i.summary)}</p>` : ""}
   </div>
+  ${hasPic(i) ? html`<a class="pic ${i.image!.kind}" href="${itemHref(i.id)}" tabindex="-1" aria-hidden="true">${picImg(i, "(max-width: 560px) 104px, 136px", [240, 480])}</a>` : ""}
   <div class="acts">${saveButton(i.id)}</div>
 </li>`;
 
 export interface HomeData {
   items: Ranked[];
+  /** Recent paper figures for the shelf (default view only). */
+  figures?: Ranked[];
   stats: { kinds: Partial<Record<Kind, number>>; tags: Array<{ tag: string; n: number }>; week: number; lastIngest: number | null };
   q: { kind?: Kind | undefined; tag?: string | undefined; sort: "hot" | "new"; view: "list" | "cards" };
 }
@@ -83,6 +106,15 @@ const qs = (base: HomeData["q"], patch: Partial<HomeData["q"]>) => {
 };
 const cur = (on: boolean) => raw(on ? ' aria-current="true"' : "");
 const lessonCount = () => tracks.reduce((a, t) => a + t.lessons.length, 0);
+
+const shelf = (figs: Ranked[]) => html`<section class="shelf" aria-labelledby="shelf-h">
+  <div class="shelf-h"><h2 id="shelf-h">Figures from the papers</h2><a href="/reels?kind=paper&start=${encodeURIComponent(figs[0]!.id)}">Play as stories ${I("arrowRight", 14)}</a></div>
+  <div class="shelf-row">${figs.map(
+    (f) => html`<a href="/reels?kind=paper&start=${encodeURIComponent(f.id)}" title="${f.title}">
+      <span class="pic figure">${picImg(f, "212px", [240, 480])}</span>
+      <b>${Q(f.title)}</b><small>${human(f.author) ?? "arXiv"} · ${ago(f.publishedAt)} ago</small></a>`,
+  )}</div>
+</section>`;
 
 export const home = (d: HomeData) => {
   const total = Object.values(d.stats.kinds).reduce((a, b) => a + (b ?? 0), 0);
@@ -117,6 +149,7 @@ export const home = (d: HomeData) => {
 
   <div class="cols">
     <section aria-label="Feed">
+      ${d.figures && d.figures.length >= 3 ? shelf(d.figures) : ""}
       ${d.items.length
         ? html`<ol class="feed${d.q.view === "cards" ? " cards" : ""}" data-feed>${d.items.map((i) => feedRow(i, now))}</ol>`
         : html`<p class="empty">Nothing on this line yet. <a href="/">Clear filters</a></p>`}
@@ -155,10 +188,11 @@ export const home = (d: HomeData) => {
 // ── reels ────────────────────────────────────────────────────────────────
 export const reels = (items: Ranked[]) => html`<div class="reels" data-reels tabindex="-1">
   ${items.map(
-    (i, n) => html`<section class="reel" data-id="${i.id}" data-url="${i.url}" data-href="${itemHref(i.id)}" data-title="${i.title}" aria-label="${n + 1} of ${items.length}">
+    (i, n) => html`<section class="reel${hasPic(i) ? " has-pic" : ""}" data-id="${i.id}" data-url="${i.url}" data-href="${itemHref(i.id)}" data-title="${i.title}" aria-label="${n + 1} of ${items.length}">
     <div class="reel-card">
       <article class="reel-body">
-        <div class="reel-kind">${I(KIND_ICON[i.kind], 15)}<b>${kindName(i.kind)}</b><span>${sourceOf(i)} · ${ago(i.publishedAt)} ago</span></div>
+        ${hasPic(i) ? html`<a class="reel-pic ${i.image!.kind}" href="${itemHref(i.id)}" tabindex="-1" aria-hidden="true">${picImg(i, "(max-width: 820px) calc(100vw - 40px), 700px", [480, 960], { eager: n < 2 })}</a>` : ""}
+        <div class="reel-kind">${I(KIND_ICON[i.kind], 15)}<b>${kindName(i.kind)}</b><span class="src">${mark(i)}${sourceOf(i)} · ${ago(i.publishedAt)} ago</span></div>
         <h2><a href="${itemHref(i.id)}">${Q(i.title)}</a></h2>
         <p class="sum">${Q(i.summary || "No abstract yet. Open the source to read more.")}</p>
         <div class="foot">${i.tags.length ? html`<span class="tags">${i.tags.slice(0, 4).map((t) => tagLink(t, `/reels?tag=${t}`))}</span>` : ""}${human(i.author) ? html`<span>${human(i.author)}</span>` : ""}</div>
@@ -184,6 +218,18 @@ const bibtex = (i: Item) => {
   return `@misc{${key},\n  title  = {${i.title}},\n  author = {${i.author ?? ""}},\n  year   = {${year}},\n  eprint = {${id}},\n  archivePrefix = {arXiv},\n  url    = {${i.url}}\n}`;
 };
 
+const itemPic = (i: Item) => {
+  const p = i.image!;
+  return html`<figure class="item-pic ${p.kind}">
+      ${p.kind === "og"
+        ? html`<a class="frame" href="${i.url}" target="_blank" rel="noopener">${picImg(i, "(max-width: 560px) calc(100vw - 40px), 480px", [480, 960], { eager: true })}</a>`
+        : html`<div class="frame">${picImg(i, "(max-width: 820px) calc(100vw - 40px), 760px", [480, 960, 1200], { eager: true, alt: p.caption ?? "" })}</div>`}
+      <figcaption>${p.kind === "figure"
+        ? html`${p.caption ? html`<span class="cap">${p.caption}</span>` : ""}<span class="credit">${p.credit ? credit(p.credit) : "From the paper"}</span>`
+        : html`<span class="credit">Preview from <a href="${i.url}" target="_blank" rel="noopener">${domain(i.url)}</a></span>`}</figcaption>
+    </figure>`;
+};
+
 export const itemPage = (i: Ranked, related: Ranked[]) => {
   const isPaper = i.id.startsWith("arxiv:");
   const ax = i.id.replace(/^arxiv:/, "");
@@ -193,6 +239,7 @@ export const itemPage = (i: Ranked, related: Ranked[]) => {
     <div class="eyebrow">${kindLabel(i.kind)}<span class="sep">·</span><span>${i.source}</span><span class="sep">·</span><time datetime="${new Date(i.publishedAt).toISOString()}">${longDate(i.publishedAt)}</time></div>
     <h1 style="view-transition-name:${vt(i.id)}">${Q(i.title)}</h1>
     ${human(i.author) ? html`<p class="byline">${human(i.author)}</p>` : ""}
+    ${hasPic(i) ? itemPic(i) : ""}
     ${i.summary ? html`<p class="abstract">${Q(i.summary)}</p>` : ""}
     <div class="btns">
       <a class="btn pri" href="${i.url}" target="_blank" rel="noopener">Open source ${I("external", 15)}</a>

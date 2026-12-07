@@ -3,8 +3,9 @@ import * as Effect from "effect/Effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { cached, ensureSeeded, route } from "./app.ts";
+import { isImagePath, serveImage } from "./img.ts";
 import { makeItems } from "./db/items.ts";
-import { ingestAll } from "./ingest/pipeline.ts";
+import { enrichPictures, ingestAll } from "./ingest/pipeline.ts";
 
 /** D1: items + FTS5 index + ingestion telemetry. */
 export const DB = Cloudflare.D1.Database("DB", { migrations: "./migrations" });
@@ -24,6 +25,8 @@ export default Cloudflare.Worker(
   Effect.gen(function* () {
     const db = yield* Cloudflare.D1.QueryDatabase(DB);
     const items = makeItems(db);
+    // Cloudflare Images: resizes pictures for the feed, stories and share cards (Sharp under `alchemy dev`).
+    const images = yield* Cloudflare.Images.Images("IMAGES");
 
     // Restock the line every 30 minutes.
     yield* Cloudflare.Workers.cron("*/30 * * * *", () =>
@@ -33,6 +36,11 @@ export default Cloudflare.Worker(
           Effect.log(`ingest: ${reports.filter((r) => r.ok).length}/${reports.length} ok, kept ${reports.reduce((a, r) => a + r.kept, 0)}`),
         ),
       ),
+    );
+
+    // Pictures on their own schedule, between feed runs, with their own subrequest budget.
+    yield* Cloudflare.Workers.cron("15,45 * * * *", () =>
+      enrichPictures(items).pipe(Effect.tap((r) => Effect.log(`pictures: looked ${r.looked}, found ${r.found}, none ${r.none}, retry ${r.retry}`))),
     );
 
     return {
@@ -51,9 +59,13 @@ export default Cloudflare.Worker(
           const reports = yield* ingestAll(items);
           return yield* HttpServerResponse.json(reports);
         }
+        if (url.pathname === "/__pictures" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) {
+          return yield* HttpServerResponse.json(yield* enrichPictures(items));
+        }
 
         const pending: Promise<unknown>[] = [];
-        const res = yield* cached(req, route(req, items), (p) => void pending.push(p));
+        const render = isImagePath(url.pathname) ? serveImage(req, items, images.raw) : route(req, items);
+        const res = yield* cached(req, render, (p) => void pending.push(p));
         if (pending.length) yield* Cloudflare.waitUntil(Effect.promise(() => Promise.all(pending)));
         return HttpServerResponse.fromWeb(res);
       }).pipe(
@@ -64,5 +76,5 @@ export default Cloudflare.Worker(
         ),
       ),
     };
-  }).pipe(Effect.provide([Cloudflare.D1.QueryDatabaseBinding, Cloudflare.Workers.CronEventSourceLive])),
+  }).pipe(Effect.provide([Cloudflare.D1.QueryDatabaseBinding, Cloudflare.Images.ImagesBinding, Cloudflare.Workers.CronEventSourceLive])),
 );

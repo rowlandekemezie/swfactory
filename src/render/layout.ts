@@ -35,6 +35,11 @@ export interface PageOpts {
   jsonLd?: object;
   alternates?: Array<{ type: string; href: string; title: string }>;
   noindex?: boolean;
+  /** Share card: a path on this site (or absolute URL). Defaults to the site card. */
+  image?: string;
+  imageAlt?: string;
+  /** Origin the page was served from, so share cards resolve before the domain is attached. */
+  origin?: string;
 }
 
 const SPECULATION = JSON.stringify({
@@ -48,6 +53,8 @@ export const page = (o: PageOpts): string => {
   const title = o.title === SITE.name ? `${SITE.name} — the software factory, daily` : `${o.title} · ${SITE.name}`;
   const desc = o.description ?? SITE.tagline;
   const url = SITE.origin + o.path;
+  const img = o.image?.startsWith("http") ? o.image : (o.origin ?? SITE.origin) + (o.image ?? "/og/default.png");
+  const sized = !o.image || o.image.startsWith("/og/");
   const current = (href: string) => (href === "/" ? o.path === "/" : o.path.startsWith(href));
   return (
     "<!doctype html>" +
@@ -62,7 +69,8 @@ export const page = (o: PageOpts): string => {
 <meta name="theme-color" content="#fdfdfc" media="(prefers-color-scheme: light)">
 <meta property="og:type" content="website"><meta property="og:site_name" content="${SITE.name}">
 <meta property="og:title" content="${o.title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${url}">
-<meta property="og:image" content="${SITE.origin}/og.svg"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="${img}"><meta property="og:image:alt" content="${o.imageAlt ?? o.title}">${sized ? raw('<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">') : ""}
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${img}">
 ${o.noindex ? raw('<meta name="robots" content="noindex">') : ""}
 <link rel="icon" href="${FAVICON}">
 <link rel="manifest" href="/manifest.webmanifest">

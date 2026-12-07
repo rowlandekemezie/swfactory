@@ -22,6 +22,15 @@ export interface Item {
   points: number | null;
   comments: number | null;
   discussUrl: string | null;
+  /** A picture for the item, when one exists and may be shown. */
+  image?: ItemImage | null;
+}
+
+export interface ItemImage {
+  url: string;
+  kind: "figure" | "og" | "mark";
+  caption: string | null;
+  credit: string | null;
 }
 
 /** Topic taxonomy. Order matters for display. */
