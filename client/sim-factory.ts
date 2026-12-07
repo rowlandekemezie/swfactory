@@ -19,6 +19,31 @@ const PRESETS: Record<string, Params> = {
   factory: { arrivals: 30, agents: 10, humans: 1, coverage: 0.85, reviewers: 3, assist: true, wip: 24, speed: 6 },
 };
 
+// ── URL state: every setting lives in the hash so a setup can be shared ──
+const RANGES: Record<Exclude<keyof Params, "assist">, [number, number]> = {
+  arrivals: [1, 60], agents: [0, 30], humans: [0, 10], coverage: [0, 0.98], reviewers: [1, 10], wip: [0, 80], speed: [1, 24],
+};
+const encode = (p: Params) =>
+  new URLSearchParams({
+    arrivals: String(p.arrivals), agents: String(p.agents), humans: String(p.humans), ci: String(p.coverage),
+    reviewers: String(p.reviewers), assist: p.assist ? "1" : "0", wip: String(p.wip), speed: String(p.speed),
+  }).toString();
+const decode = (hash: string): Params | null => {
+  const q = new URLSearchParams(hash);
+  if (!q.has("agents")) return null;
+  const d = PRESETS.factory!;
+  const num = (k: Exclude<keyof Params, "assist">, key: string = k) => {
+    const v = Number(q.get(key));
+    const [lo, hi] = RANGES[k];
+    return q.has(key) && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d[k];
+  };
+  return {
+    arrivals: num("arrivals"), agents: num("agents"), humans: num("humans"), coverage: num("coverage", "ci"),
+    reviewers: num("reviewers"), assist: q.get("assist") === "1", wip: num("wip"), speed: num("speed"),
+  };
+};
+const presetOf = (p: Params) => Object.keys(PRESETS).find((k) => encode(PRESETS[k]!) === encode(p)) ?? "";
+
 type Stage = "spec" | "build" | "verify" | "review" | "ship";
 const STAGES: Stage[] = ["spec", "build", "verify", "review", "ship"];
 const LABEL: Record<Stage, string> = { spec: "Spec", build: "Build", verify: "Verify · CI", review: "Review", ship: "Shipped" };
@@ -40,13 +65,15 @@ const rand = Math.random;
 const expo = (mean: number) => -Math.log(1 - rand()) * mean;
 
 export const mount = (root: HTMLElement) => {
-  let p: Params = { ...PRESETS.factory! };
+  let p: Params = decode(location.hash.slice(1)) ?? { ...PRESETS.factory! };
   const slider = (k: keyof Params, label: string, min: number, max: number, step: number, fmt = (v: number) => String(v)) =>
     `<div class="field"><label for="ff-${k}"><span>${label}</span><output data-o="${k}">${fmt(p[k] as number)}</output></label><input id="ff-${k}" data-p="${k}" type="range" min="${min}" max="${max}" step="${step}" value="${p[k]}"></div>`;
   root.innerHTML = `<div class="sim">
   <div class="sim-controls" data-form>
     <div class="field"><span class="lbl"><span>Preset</span></span><div class="choice" role="radiogroup">
-      <label><input type="radio" name="preset" value="copilot">Copilot era</label><label><input type="radio" name="preset" value="flood">Agent flood</label><label><input type="radio" name="preset" value="factory" checked>Balanced</label></div></div>
+      ${(
+        [["copilot", "Copilot era"], ["flood", "Agent flood"], ["factory", "Balanced"]] as const
+      ).map(([v, l]) => `<label><input type="radio" name="preset" value="${v}"${presetOf(p) === v ? " checked" : ""}>${l}</label>`).join("")}</div></div>
     ${slider("arrivals", "Work arriving / day", 1, 60, 1)}
     ${slider("agents", "Agent builders", 0, 30, 1)}
     ${slider("humans", "Human builders", 0, 10, 1)}
@@ -55,7 +82,7 @@ export const mount = (root: HTMLElement) => {
     <div class="field"><span class="lbl"><span>Review</span></span><div class="checks one"><label><input type="checkbox" data-p="assist"${p.assist ? " checked" : ""}>AI-assisted review</label></div><small>Twice as fast, but catches fewer defects.</small></div>
     ${slider("wip", "WIP limit (0 = none)", 0, 80, 1, (v) => (v ? String(v) : "∞"))}
     ${slider("speed", "Sim speed (hours / sec)", 1, 24, 1, (v) => `${v}h/s`)}
-    <div class="btns"><button class="btn pri" type="button" data-a="pause">${icon("pause", 15)}<span>Pause</span></button><button class="btn" type="button" data-a="reset">${icon("reset", 15)}<span>Reset</span></button></div>
+    <div class="btns"><button class="btn pri" type="button" data-a="pause">${icon("pause", 15)}<span>Pause</span></button><button class="btn" type="button" data-a="reset">${icon("reset", 15)}<span>Reset</span></button><button class="btn ghost" type="button" data-a="share">${icon("link", 15)}<span>Share</span></button></div>
     <p class="note">Agents: ~1.5h per item, 30% chance of a defect. Humans: ~8h, 8%. Review: ~1.5h per item. Caught defects go back to Build. Escaped defects reach users.</p>
   </div>
   <div class="sim-stage">
@@ -352,7 +379,19 @@ export const mount = (root: HTMLElement) => {
       if (el.type === "range") el.style.setProperty("--fill", `${((Number(el.value) - Number(el.min)) / (Number(el.max) - Number(el.min))) * 100}%`);
       if (o) o.value = k === "coverage" ? `${Math.round(p.coverage * 100)}%` : k === "wip" ? (p.wip ? String(p.wip) : "∞") : k === "speed" ? `${p.speed}h/s` : String(p[k]);
     }
+    const preset = presetOf(p);
+    for (const r of form.querySelectorAll<HTMLInputElement>('input[name="preset"]')) r.checked = r.value === preset;
+    // `history` in this module is the metrics series, so reach the browser's explicitly.
+    window.history.replaceState(null, "", "#" + encode(p));
   };
+  // A link to another setup on this page (e.g. from the intro) starts a fresh run.
+  addEventListener("hashchange", () => {
+    const next = decode(location.hash.slice(1));
+    if (!next || encode(next) === encode(p)) return;
+    p = next;
+    reset();
+    syncInputs();
+  });
   form.addEventListener("input", (e) => {
     const el = e.target as HTMLInputElement;
     if (el.name === "preset") {
@@ -370,6 +409,11 @@ export const mount = (root: HTMLElement) => {
       a.innerHTML = paused ? `${icon("play", 15)}<span>Resume</span>` : `${icon("pause", 15)}<span>Pause</span>`;
     }
     if (a.dataset.a === "reset") reset();
+    if (a.dataset.a === "share") {
+      void navigator.clipboard?.writeText(location.href);
+      const t = document.querySelector(".toast");
+      if (t) (t.textContent = "Link to this setup copied"), t.classList.add("on"), setTimeout(() => t.classList.remove("on"), 1600);
+    }
   });
   syncInputs();
 };

@@ -341,6 +341,9 @@ footer.site .colophon { display: flex; align-items: center; gap: 10px; flex-wrap
 .page-h { padding: 64px 0 40px; max-width: 760px; }
 .page-h h1 { font: 500 clamp(38px, 5.2vw, 60px)/1.02 var(--serif); letter-spacing: -0.022em; margin-bottom: 18px; }
 .page-h p { font-size: 18px; line-height: 1.55; color: var(--ink-2); max-width: 62ch; }
+.page-h p + p { margin-top: 14px; font-size: 16px; }
+.page-h p a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.page-h p a:hover { text-decoration-color: currentColor; }
 
 /* ── home: hero ───────────────────────────────────────────────────────────── */
 .hero { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "live" "h1" "lede"; padding: 64px 0 48px; }
@@ -746,6 +749,8 @@ canvas.floor { display: block; width: 100%; height: 300px; }
 .turn.compact .t::before { background: var(--warn); }
 .turn .x { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .assumptions { color: var(--ink-3); font-size: 13px; line-height: 1.6; max-width: 80ch; }
+.toy-flag { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--ink-3); font-size: 13px; line-height: 1.4; }
+.toy-flag svg { flex: none; }
 
 /* ── reels ────────────────────────────────────────────────────────────────── */
 body.reels-body footer.site { display: none; }

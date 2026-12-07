@@ -228,6 +228,7 @@ export const mount = (root: HTMLElement) => {
     <div class="btns"><button class="btn pri" type="button" data-a="episode">${icon("play", 14)}<span>Run one episode</span></button><button class="btn" type="button" data-a="reseed">${icon("dice", 15)}<span>New seed</span></button><button class="btn ghost" type="button" data-a="share">${icon("link", 15)}<span>Share</span></button></div>
   </form>
   <div class="sim-stage">
+    <p class="toy-flag">${icon("info", 14)}<span>Toy model. These numbers come from made-up rates, not from measured agents.</span></p>
     <div class="kpis">
       <div class="kpi"><span><i class="dot good"></i>Verified success</span><b data-k="success">—</b><em data-k="success-n"></em></div>
       <div class="kpi"><span><i class="dot crit"></i>Shipped a bug</span><b data-k="bug">—</b><em>Looked done, wasn't</em></div>

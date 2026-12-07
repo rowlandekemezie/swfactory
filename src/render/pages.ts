@@ -165,7 +165,7 @@ export const home = (d: HomeData) => {
       <section>
         <div class="section-h">The lab <a href="/lab">Open</a></div>
         <div class="rail-list">
-          <a class="rail-item" href="/lab/harness"><span class="glyph">${I("step")}</span><div><b>Harness simulator</b><span>Tune tools, context and verifiers across 500 runs.</span></div></a>
+          <a class="rail-item" href="/lab/harness"><span class="glyph">${I("step")}</span><div><b>Harness simulator</b><span>A toy model of tools, context and verifiers, 500 runs at a time.</span></div></a>
           <a class="rail-item" href="/lab/factory"><span class="glyph">${I("status")}</span><div><b>Factory floor</b><span>Staff a live pipeline and find the real bottleneck.</span></div></a>
         </div>
       </section>
@@ -298,7 +298,7 @@ export const widget = (name: string): string => {
     const href = name === "harness-sim" ? "/lab/harness" : "/lab/factory";
     const blurb =
       name === "harness-sim"
-        ? "Configure tools, context window, compaction and verifiers, then run hundreds of simulated episodes to see what actually moves the success rate."
+        ? "Configure tools, context window, compaction and verifiers, then run hundreds of simulated episodes. A toy model with made-up rates: use it for intuition, not for numbers to quote."
         : "A live pipeline of spec, build, verify, review and ship. Add agents and reviewers and watch where the queue forms.";
     return html`<a class="widget" href="${href}"><div class="wh">${I("flask", 14)}<span>Lab</span><span class="sep">·</span><b>${titles[name]!}</b></div><p>${blurb}</p><span class="go">Open the simulator ${I("arrowRight", 15)}</span></a>`.value;
   }
@@ -382,20 +382,20 @@ const FACTORY_ART = raw(`<svg width="280" height="150" viewBox="0 0 280 150" fil
 </svg>`);
 
 export const labIndex = () => html`<div class="wrap">
-  <header class="page-h"><div class="eyebrow">Interactive</div><h1>The lab.</h1><p>Toy models with real intuitions. Everything runs in your browser, and every configuration lives in the URL, so you can share exactly what you saw.</p></header>
+  <header class="page-h"><div class="eyebrow">Interactive</div><h1>The lab.</h1><p>Toy models with made-up rates, built for intuition, not for quoting. Everything runs in your browser, and every setting lives in the URL, so anyone you share a link with starts from the same setup.</p></header>
   <div class="lab-grid">
-    <a class="lab-tile" href="/lab/harness"><div class="art">${HARNESS_ART}</div><div><div class="eyebrow" style="margin:0">Simulator 01</div><h2>Harness simulator</h2><p>Pick a task, toggle tools, set the context window, choose compaction and verification. Step through one episode turn by turn, then run 500 of them.</p><span class="go">Open the simulator ${I("arrowRight", 15)}</span></div></a>
-    <a class="lab-tile" href="/lab/factory"><div class="art">${FACTORY_ART}</div><div><div class="eyebrow" style="margin:0">Simulator 02</div><h2>Factory floor</h2><p>A live pipeline from spec to ship. Staff each station with agents or humans and discover why adding agents can make lead time worse.</p><span class="go">Open the simulator ${I("arrowRight", 15)}</span></div></a>
+    <a class="lab-tile" href="/lab/harness"><div class="art">${HARNESS_ART}</div><div><div class="eyebrow" style="margin:0">Simulator 01 · Toy model</div><h2>Harness simulator</h2><p>Pick a task, toggle tools, set the context window, choose compaction and verification. Step through one episode turn by turn, then run 500 of them.</p><span class="go">Open the simulator ${I("arrowRight", 15)}</span></div></a>
+    <a class="lab-tile" href="/lab/factory"><div class="art">${FACTORY_ART}</div><div><div class="eyebrow" style="margin:0">Simulator 02 · Toy model</div><h2>Factory floor</h2><p>A live pipeline from spec to ship. Staff each station with agents or humans, and find the setups where adding agents makes lead time worse.</p><span class="go">Open the simulator ${I("arrowRight", 15)}</span></div></a>
   </div>
 </div>`;
 
 export const harnessLab = () => html`<div class="wrap">
-  <header class="page-h"><div class="eyebrow"><a href="/lab">Lab</a><span class="sep">/</span><span>Simulator 01</span></div><h1>Harness simulator</h1><p>A stochastic toy model of a coding agent's loop. It is not a benchmark. It's a way to build intuition for how tools, context and verification interact: change a knob, rerun, compare.</p></header>
+  <header class="page-h"><div class="eyebrow"><a href="/lab">Lab</a><span class="sep">/</span><span>Simulator 01</span><span class="sep">·</span><span>Toy model</span></div><h1>Harness simulator</h1><p>A stochastic toy model of a coding agent's loop, with made-up rates. It is not a benchmark, and its numbers are not measurements of any real agent. It's a way to build intuition for how tools, context and verification interact: change a knob, rerun, compare.</p></header>
   <div data-sim="harness"><noscript><p class="empty">The simulator needs JavaScript.</p></noscript></div>
 </div>`;
 
 export const factoryLab = () => html`<div class="wrap">
-  <header class="page-h"><div class="eyebrow"><a href="/lab">Lab</a><span class="sep">/</span><span>Simulator 02</span></div><h1>Factory floor</h1><p>Work flows left to right. Agents are fast but make mistakes, verification catches some of them, and humans review at their own pace. Watch throughput, work in progress, lead time and escaped defects as they happen.</p></header>
+  <header class="page-h"><div class="eyebrow"><a href="/lab">Lab</a><span class="sep">/</span><span>Simulator 02</span><span class="sep">·</span><span>Toy model</span></div><h1>Factory floor</h1><p>Work flows left to right. Agents are fast but make mistakes, verification catches some of them, and humans review at their own pace. Watch throughput, work in progress, lead time and escaped defects as they happen.</p><p><a href="/lab/factory#arrivals=12&amp;agents=0&amp;humans=6&amp;ci=0.2&amp;reviewers=1&amp;assist=0&amp;wip=0&amp;speed=6">Try this setup</a>: six human builders, one reviewer and weak CI. Add agents and lead time goes up, not down, because their extra defects keep coming back through review. A second reviewer brings lead time back down; better CI brings down escaped defects too.</p></header>
   <div data-sim="factory"><noscript><p class="empty">The simulator needs JavaScript.</p></noscript></div>
 </div>`;
 

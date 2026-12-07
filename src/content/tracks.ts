@@ -43,12 +43,15 @@ The [[agent-loop]] has four phases worth naming separately, because each one fai
 
 ## A minimal loop
 
-Here is the whole thing in about forty lines. \`callModel()\` stands in for whatever provider client you use; the important parts are the shape of the loop and the exits.
+Here is the whole thing in under fifty lines. \`callModel()\` stands in for whatever provider client you use; the important parts are the shape of the loop and the exits.
 
 \`\`\`ts
 type ToolCall = { id: string; name: string; input: unknown };
 type ModelTurn = { text: string; toolCalls: ToolCall[] };
-type Message = { role: "user" | "assistant" | "tool"; content: string; toolCallId?: string };
+type Message =
+  | { role: "user"; content: string }
+  | { role: "assistant"; content: string; toolCalls: ToolCall[] }
+  | { role: "tool"; toolCallId: string; content: string; isError: boolean };
 
 declare function callModel(messages: Message[], tools: ToolDef[]): Promise<ModelTurn>;
 declare function runTool(call: ToolCall): Promise<{ ok: boolean; output: string }>;
@@ -63,15 +66,18 @@ export async function runAgent(task: string, tools: ToolDef[]) {
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const reply = await callModel(messages, tools);
-    tokensSpent += estimateTokens(messages) + estimateTokens(reply.text);
-    messages.push({ role: "assistant", content: reply.text });
+    // Each call re-sends the whole conversation, so count all of it.
+    tokensSpent += estimateTokens(messages) + estimateTokens(reply);
+    // Keep the tool calls: every tool result must answer a call the model can see.
+    messages.push({ role: "assistant", content: reply.text, toolCalls: reply.toolCalls });
 
     // Exit 1: the model says it's done (no more actions requested).
     if (reply.toolCalls.length === 0) return { status: "done", messages };
 
     for (const call of reply.toolCalls) {
-      const result = await runTool(call);
-      messages.push({ role: "tool", toolCallId: call.id, content: result.output });
+      // A tool that throws is a result for the model to read, not a crash.
+      const result = await runTool(call).catch((e: unknown) => ({ ok: false, output: String(e) }));
+      messages.push({ role: "tool", toolCallId: call.id, content: result.output, isError: !result.ok });
     }
 
     // Exit 2: budget exhausted. Fail loudly, don't silently truncate.
@@ -85,6 +91,8 @@ function estimateTokens(x: unknown): number {
   return Math.ceil(JSON.stringify(x).length / 4);
 }
 \`\`\`
+
+Two lines carry more weight than they look. The assistant message keeps its tool calls, because every tool result has to answer a call the model can see; drop them and the Anthropic and OpenAI APIs both reject the next request. And a failed tool comes back marked as an error, not as ordinary output. More on why under "Error amnesia" below.
 
 Notice what is *not* here: no planner, no memory store, no multi-agent graph. Start with this. Add structure only when a trace shows you why you need it.
 

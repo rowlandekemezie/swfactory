@@ -144,8 +144,8 @@ export const route = (req: Request, items: Items) =>
     }
     if (path === "/glossary") return html("Glossary", P.glossaryPage(), { description: `${glossary.length} terms for harness engineering and the software factory.`, image: "/og/glossary.png" });
     if (path === "/lab") return html("Lab", P.labIndex(), { image: "/og/lab.png" });
-    if (path === "/lab/harness") return html("Harness simulator", P.harnessLab(), { description: "Interactive Monte-Carlo simulator of a coding agent's harness: tools, context, compaction, verification.", image: "/og/lab-harness.png" });
-    if (path === "/lab/factory") return html("Factory floor", P.factoryLab(), { description: "Animated software-factory pipeline simulator: agents, verifiers, reviewers, WIP and lead time.", image: "/og/lab-factory.png" });
+    if (path === "/lab/harness") return html("Harness simulator", P.harnessLab(), { description: "A toy Monte-Carlo model of a coding agent's harness: tools, context, compaction, verification. Made-up rates, built for intuition.", image: "/og/lab-harness.png" });
+    if (path === "/lab/factory") return html("Factory floor", P.factoryLab(), { description: "A toy queueing model of a software factory: agents, CI, reviewers, WIP limits and lead time.", image: "/og/lab-factory.png" });
 
     // ── machine-readable ──
     if (path === "/api/items.json") {

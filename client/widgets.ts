@@ -85,7 +85,7 @@ const SCRIPT: Array<[phase: number, text: string]> = [
   [2, "act      run_tests({ path: \"src/date.test.ts\" })"],
   [0, "observe  ← 2 failed: expected 2024-03-10T00:00Z, got 2024-03-09T23:00Z"],
   [1, "think    the parser now returns local time; normalize to UTC at the boundary"],
-  [2, "act      edit_file({ path: \"src/date.ts\", find: \"parse(s)\", replace: \"parse(s).toUTC()\" })"],
+  [2, "act      edit_file({ path: \"src/date.ts\", old_text: \"parse(s)\", new_text: \"parse(s).toUTC()\" })"],
   [0, "observe  ← edited 1 location"],
   [3, "verify   run_tests({ path: \"src\" }) → 148 passed, 0 failed"],
   [3, "verify   stop condition met: tests green, diff is 1 line, no new deps"],

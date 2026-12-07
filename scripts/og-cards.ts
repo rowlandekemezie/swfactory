@@ -26,8 +26,8 @@ const cards: Card[] = [
   { file: "default", eyebrow: "News and lessons", title: "The software factory, shipped daily.", foot: "Papers · releases · threads · lessons" },
   { file: "learn", eyebrow: "Learn", title: `${tracks.length} tracks on building with coding agents.`, foot: `${total} lessons · ${tracks.map((t) => t.title).join(" · ")}` },
   { file: "lab", eyebrow: "The lab", title: "Toy models you can take apart.", foot: "Harness simulator · Factory floor" },
-  { file: "lab-harness", eyebrow: "The lab", title: "Harness simulator", foot: "Tools, context, compaction and verification" },
-  { file: "lab-factory", eyebrow: "The lab", title: "Factory floor", foot: "Agents, reviewers, WIP limits and lead time" },
+  { file: "lab-harness", eyebrow: "The lab", title: "Harness simulator", foot: "A toy model · tools, context, compaction and verification" },
+  { file: "lab-factory", eyebrow: "The lab", title: "Factory floor", foot: "A toy model · agents, reviewers, WIP limits and lead time" },
   { file: "glossary", eyebrow: "Glossary", title: `${glossary.length} terms for the software factory.`, foot: "From agent loop to WIP limit" },
   { file: "about", eyebrow: "About", title: "How swfactory is built.", foot: "Open API · ranking · sources" },
   ...lessons.map(({ t, l }, n) => ({
