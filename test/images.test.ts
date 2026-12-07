@@ -22,14 +22,15 @@ describe("arXiv figures", () => {
     <figure class="ltx_figure" id="S1.F1"><div class="ltx_block">alg</div><figcaption class="ltx_caption">Algorithm 1: no picture</figcaption></figure>
     <figure class="ltx_figure" id="S2.F2">
       <figure class="ltx_figure ltx_figure_panel"><img class="ltx_graphics" src="x1.png" width="40" height="40" alt=""></figure>
-      <figure class="ltx_figure ltx_figure_panel"><img class="ltx_graphics" src="extracted/123/overview.png" width="830" height="383" alt="Refer to caption"></figure>
+      <figure class="ltx_figure ltx_figure_panel"><img class="ltx_graphics" src="2512.01234v2/overview.png" width="830" height="383" alt="Refer to caption"></figure>
       <figcaption class="ltx_caption ltx_centering"><span class="ltx_tag ltx_tag_figure">Figure 2: </span>The harness wraps the model &amp; its <em>tools</em>.</figcaption>
     </figure>
     <figure class="ltx_figure" id="S3.F3"><img src="x9.png" width="600" height="300"><figcaption>Figure 3: later</figcaption></figure>
   </body></html>`;
-  test("takes the first substantial figure with its own caption, relative to the versioned page", () => {
-    expect(parseArxivFigure(page, "https://arxiv.org/html/2512.01234v2")).toEqual({
-      url: "https://arxiv.org/html/2512.01234v2/extracted/123/overview.png",
+  test("takes the first substantial figure with its own caption; paths resolve like a browser's", () => {
+    // arXiv serves /html/<id> and figure paths carry the version directory (seen in production).
+    expect(parseArxivFigure(page, "https://arxiv.org/html/2512.01234")).toEqual({
+      url: "https://arxiv.org/html/2512.01234v2/overview.png",
       caption: "Figure 2. The harness wraps the model & its tools.",
     });
   });
@@ -64,5 +65,18 @@ describe("sources", () => {
     expect(skipPreview("https://news.ycombinator.com/item?id=1")).toBe(true);
     expect(skipPreview("https://example.com/paper.pdf")).toBe(true);
     expect(skipPreview("https://simonwillison.net/2026/Feb/1/x/")).toBe(false);
+  });
+});
+
+describe("readUntil", () => {
+  const stream = (parts: string[]) =>
+    new Response(new ReadableStream({ start(c) { for (const p of parts) c.enqueue(new TextEncoder().encode(p)); c.close(); } }));
+  test("keeps reading past tables and SVG diagrams until a raster figure closes", async () => {
+    const { readUntil, untilFirstRasterFigure } = await import("../src/ingest/images.ts");
+    const stop = untilFirstRasterFigure();
+    const parts = ['<figure class="ltx_table">t</figure>', '<figure class="ltx_figure"><svg/></figure>', '<figure class="ltx_figure"><img class="ltx_graphics" src="a.png">', "</figure>", "<p>never read</p>"];
+    const text = await readUntil(stream(parts), stop, 1e6);
+    expect(text).toContain('src="a.png"');
+    expect(text).not.toContain("never read");
   });
 });

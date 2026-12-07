@@ -117,9 +117,10 @@ const figureBlock = (html: string, start: number) => {
  * `base` is the directory the figure paths are relative to.
  */
 export const parseArxivFigure = (html: string, pageUrl: string): { url: string; caption: string | null } | null => {
+  // Resolve exactly as a browser would: against <base href> when present, else the page URL.
+  // (arXiv's figure paths carry the version directory: /html/2612.07624 + "2612.07624v1/fig.png".)
   const baseTag = /<base\b[^>]*href\s*=\s*["']([^"']+)["']/i.exec(html)?.[1];
-  // LaTeXML pages are served at /html/<id>v<n> without a trailing slash, but figures live under that path.
-  const dir = baseTag ? resolve(baseTag, pageUrl) : pageUrl.endsWith("/") ? pageUrl : `${pageUrl}/`;
+  const dir = baseTag ? resolve(baseTag, pageUrl) : pageUrl;
   if (!dir) return null;
   const figRe = /<figure\b[^>]*class\s*=\s*["'][^"']*\bltx_figure\b[^"']*["'][^>]*>/gi;
   for (let f; (f = figRe.exec(html)); ) {
@@ -139,6 +140,19 @@ export const parseArxivFigure = (html: string, pageUrl: string): { url: string; 
     return { url, caption: caption || null };
   }
   return null;
+};
+
+/**
+ * Stop rule for arXiv HTML: read until the first raster figure image (LaTeXML marks them
+ * ltx_graphics) and the figure around it has closed. Tables and inline-SVG diagrams often come first.
+ */
+export const untilFirstRasterFigure = () => {
+  let seen = false;
+  return (chunk: string) => {
+    const at = chunk.search(/ltx_graphics/);
+    if (at >= 0) seen = true;
+    return seen && chunk.indexOf("</figure>", Math.max(0, at)) >= 0;
+  };
 };
 
 // ── GitHub ────────────────────────────────────────────────────────────────
@@ -191,17 +205,27 @@ export const readUntil = async (res: Response, stop: RegExp | ((chunk: string) =
 const get = (url: string, accept: string, ms = 9000) =>
   fetch(url, { headers: { "user-agent": UA, accept }, redirect: "follow", signal: AbortSignal.timeout(ms) });
 
-/** True when the URL answers with an image we can transform (not a vector, not enormous). */
-export const isFetchableImage = async (url: string) => {
+/** Null when the URL answers with an image we can transform; otherwise why not (status, type). */
+export const imageProblem = async (url: string): Promise<string | null> => {
   try {
     const res = await get(url, "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8", 7000);
     const type = res.headers.get("content-type") ?? "";
     const len = Number(res.headers.get("content-length") ?? 0);
     res.body?.cancel().catch(() => {});
-    return res.ok && /^image\/(png|jpe?g|webp|gif|avif)/i.test(type) && len < 20_000_000;
-  } catch {
-    return false;
+    if (res.ok && /^image\/(png|jpe?g|webp|gif|avif)/i.test(type) && len < 20_000_000) return null;
+    return `${res.status} ${type || "no type"} ${len || "?"}B`;
+  } catch (e) {
+    return e instanceof Error ? e.name : "error";
   }
+};
+
+/** What an HTML page looked like when no figure was found: enough to fix the parser. */
+const figureCensus = (html: string) => {
+  const title = /<title>([^<]{0,80})/i.exec(html)?.[1]?.trim() ?? "";
+  const count = (re: RegExp) => html.match(re)?.length ?? 0;
+  const firstFig = /<figure\b[^>]{0,120}/i.exec(html)?.[0] ?? "";
+  const firstImg = /<img\b[^>]{0,160}/i.exec(html)?.[0] ?? "";
+  return `len=${html.length} figure=${count(/<figure\b/gi)} ltx_figure=${count(/ltx_figure\b/gi)} img=${count(/<img\b/gi)} title="${title}" first=${firstFig} img0=${firstImg}`.slice(0, 480);
 };
 
 /** Why an item has no picture; stored so coverage can be inspected (`/status`, D1). */
@@ -237,12 +261,11 @@ export const findPicture = (t: Target): Effect.Effect<Picture | NoPicture | "ret
         if (!license) return no("license");
         const page = await get(`https://arxiv.org/html/${id}`, "text/html");
         if (!page.ok) return page.status >= 500 || page.status === 429 ? "retry" : no(`html-${page.status}`);
-        // Stop reading once a few figures have closed: the first usable one is almost always among them.
-        let closed = 0;
-        const html = await readUntil(page, (chunk) => (closed += chunk.match(/<\/figure>/gi)?.length ?? 0) >= 4, 1_500_000);
+        const html = await readUntil(page, untilFirstRasterFigure(), 2_000_000);
         const fig = parseArxivFigure(html, page.url || `https://arxiv.org/html/${id}`);
-        if (!fig) return no("no-figure");
-        if (!(await isFetchableImage(fig.url))) return no("figure-unreachable");
+        if (!fig) return no(`no-figure ${page.url} ${figureCensus(html)}`);
+        const bad = await imageProblem(fig.url);
+        if (bad) return no(`figure-unreachable ${fig.url} ${bad}`);
         const who = parseOaiCredit(rec);
         return { url: fig.url, kind: "figure", caption: fig.caption, credit: `${who ? `${who}, ` : ""}${license}` };
       }
@@ -256,7 +279,8 @@ export const findPicture = (t: Target): Effect.Effect<Picture | NoPicture | "ret
       const html = await readUntil(page, /<\/head\s*>/i, 400_000);
       const og = parseOgImage(html, page.url || t.url);
       if (!og) return no("no-preview");
-      if (!(await isFetchableImage(og))) return no("preview-unreachable");
+      const bad = await imageProblem(og);
+      if (bad) return no(`preview-unreachable ${og} ${bad}`);
       return { url: og, kind: "og", caption: null, credit: null };
     } catch {
       return "retry";
