@@ -76,7 +76,7 @@ export interface PictureReport {
 }
 
 /**
- * Give recent items a picture. Runs on its own cron so the feed fetch keeps its
+ * Give recent items a picture. Runs on its own cron (every 10 minutes) so the feed fetch keeps its
  * subrequest budget: at most ~4 papers (arXiv asks for a request every 3 seconds)
  * and ~10 pages per run, newest first. Older items backfill over successive runs.
  */

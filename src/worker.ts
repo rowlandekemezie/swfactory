@@ -39,7 +39,7 @@ export default Cloudflare.Worker(
     );
 
     // Pictures on their own schedule, between feed runs, with their own subrequest budget.
-    yield* Cloudflare.Workers.cron("15,45 * * * *", () =>
+    yield* Cloudflare.Workers.cron("5-59/10 * * * *", () =>
       enrichPictures(items).pipe(Effect.tap((r) => Effect.log(`pictures: looked ${r.looked}, found ${r.found}, none ${r.none}, retry ${r.retry}`))),
     );
 
