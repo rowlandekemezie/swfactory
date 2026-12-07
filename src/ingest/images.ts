@@ -204,6 +204,12 @@ export const isFetchableImage = async (url: string) => {
   }
 };
 
+/** Why an item has no picture; stored so coverage can be inspected (`/status`, D1). */
+export interface NoPicture {
+  none: string;
+}
+const no = (none: string): NoPicture => ({ none });
+
 export interface Target {
   id: string;
   kind: string;
@@ -212,43 +218,45 @@ export interface Target {
 
 /**
  * Find the picture for one item. Resolves to:
- *   a Picture → store it;  null → definitively none;  "retry" → transient failure, try again later.
+ *   a Picture → store it;  { none } → definitively none, with the reason;  "retry" → transient failure.
  */
-export const findPicture = (t: Target): Effect.Effect<Picture | null | "retry"> =>
-  Effect.promise(async (): Promise<Picture | null | "retry"> => {
+export const findPicture = (t: Target): Effect.Effect<Picture | NoPicture | "retry"> =>
+  Effect.promise(async (): Promise<Picture | NoPicture | "retry"> => {
     try {
       if (t.kind === "release") {
         const owner = githubOwner(t.url);
-        return owner ? { url: ownerMark(owner), kind: "mark", caption: null, credit: null } : null;
+        return owner ? { url: ownerMark(owner), kind: "mark", caption: null, credit: null } : no("no-owner");
       }
       if (t.kind === "paper") {
         const id = arxivId(t.url);
-        if (!id) return null;
+        if (!id) return no("no-id");
         const oai = await get(`https://export.arxiv.org/oai2?verb=GetRecord&identifier=oai:arXiv.org:${id}&metadataPrefix=arXiv`, "application/xml");
-        if (!oai.ok) return oai.status >= 500 || oai.status === 429 ? "retry" : null;
+        if (!oai.ok) return oai.status >= 500 || oai.status === 429 ? "retry" : no(`oai-${oai.status}`);
         const rec = await oai.text();
         const license = licenseLabel(parseOaiLicense(rec));
-        if (!license) return null;
+        if (!license) return no("license");
         const page = await get(`https://arxiv.org/html/${id}`, "text/html");
-        if (!page.ok) return page.status >= 500 || page.status === 429 ? "retry" : null;
+        if (!page.ok) return page.status >= 500 || page.status === 429 ? "retry" : no(`html-${page.status}`);
         // Stop reading once a few figures have closed: the first usable one is almost always among them.
         let closed = 0;
         const html = await readUntil(page, (chunk) => (closed += chunk.match(/<\/figure>/gi)?.length ?? 0) >= 4, 1_500_000);
         const fig = parseArxivFigure(html, page.url || `https://arxiv.org/html/${id}`);
-        if (!fig || !(await isFetchableImage(fig.url))) return null;
+        if (!fig) return no("no-figure");
+        if (!(await isFetchableImage(fig.url))) return no("figure-unreachable");
         const who = parseOaiCredit(rec);
         return { url: fig.url, kind: "figure", caption: fig.caption, credit: `${who ? `${who}, ` : ""}${license}` };
       }
-      if (skipPreview(t.url)) return null;
+      if (skipPreview(t.url)) return no("skipped-host");
       const page = await get(t.url, "text/html,application/xhtml+xml");
-      if (!page.ok) return page.status >= 500 || page.status === 429 ? "retry" : null;
+      if (!page.ok) return page.status >= 500 || page.status === 429 ? "retry" : no(`page-${page.status}`);
       if (!/html/i.test(page.headers.get("content-type") ?? "")) {
         page.body?.cancel().catch(() => {});
-        return null;
+        return no("not-html");
       }
       const html = await readUntil(page, /<\/head\s*>/i, 400_000);
       const og = parseOgImage(html, page.url || t.url);
-      if (!og || !(await isFetchableImage(og))) return null;
+      if (!og) return no("no-preview");
+      if (!(await isFetchableImage(og))) return no("preview-unreachable");
       return { url: og, kind: "og", caption: null, credit: null };
     } catch {
       return "retry";

@@ -202,10 +202,11 @@ export const makeItems = (db: QueryDatabaseClient) => {
       .all<{ id: string; kind: string; url: string }>()
       .pipe(Effect.map((r) => r.results));
 
-  const setPicture = (id: string, p: ItemImage | null) =>
+  /** Store a picture, or none with the reason (kept in image_caption, never shown). */
+  const setPicture = (id: string, p: ItemImage | null, reason: string | null = null) =>
     db
       .prepare("UPDATE items SET image = ?, image_kind = ?, image_caption = ?, image_credit = ?, image_checked_at = ? WHERE id = ?")
-      .bind(p?.url ?? "", p?.kind ?? null, p?.caption ?? null, p?.credit ?? null, Date.now(), id)
+      .bind(p?.url ?? "", p?.kind ?? null, p ? p.caption : reason, p?.credit ?? null, Date.now(), id)
       .run();
 
   const deferPicture = (id: string) => db.prepare("UPDATE items SET image_checked_at = ? WHERE id = ?").bind(Date.now(), id).run();

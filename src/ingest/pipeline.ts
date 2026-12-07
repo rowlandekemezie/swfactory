@@ -92,7 +92,8 @@ export const enrichPictures = (items: Items, budget = { papers: 4, pages: 10 }) 
         Effect.flatMap((p) => {
           report.looked++;
           if (p === "retry") return report.retry++, items.deferPicture(t.id);
-          p ? report.found++ : report.none++;
+          if ("none" in p) return report.none++, items.setPicture(t.id, null, p.none);
+          report.found++;
           return items.setPicture(t.id, p);
         }),
         Effect.catch(() => Effect.void),
