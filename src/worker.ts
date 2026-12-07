@@ -5,7 +5,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { cached, ensureSeeded, route } from "./app.ts";
 import { isImagePath, serveImage } from "./img.ts";
 import { makeItems } from "./db/items.ts";
-import { enrichPictures, ingestAll } from "./ingest/pipeline.ts";
+import { checkLinks, enrichPictures, ingestAll } from "./ingest/pipeline.ts";
 
 /** D1: items + FTS5 index + ingestion telemetry. */
 export const DB = Cloudflare.D1.Database("DB", { migrations: "./migrations" });
@@ -43,6 +43,11 @@ export default Cloudflare.Worker(
       enrichPictures(items).pipe(Effect.tap((r) => Effect.log(`pictures: looked ${r.looked}, found ${r.found}, none ${r.none}, retry ${r.retry}`))),
     );
 
+    // Link health, offset from the other two so each run has its own subrequest budget.
+    yield* Cloudflare.Workers.cron("8-59/10 * * * *", () =>
+      checkLinks(items).pipe(Effect.tap((r) => Effect.log(`links: checked ${r.checked}, ok ${r.ok}, moved ${r.moved}, dead ${r.dead}, unsure ${r.unsure}`))),
+    );
+
     return {
       fetch: Effect.gen(function* () {
         const request = yield* HttpServerRequest;
@@ -61,6 +66,9 @@ export default Cloudflare.Worker(
         }
         if (url.pathname === "/__pictures" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) {
           return yield* HttpServerResponse.json(yield* enrichPictures(items));
+        }
+        if (url.pathname === "/__links" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) {
+          return yield* HttpServerResponse.json(yield* checkLinks(items));
         }
 
         const pending: Promise<unknown>[] = [];

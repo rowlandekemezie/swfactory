@@ -1,4 +1,5 @@
 import type { Kind } from "../domain/model.ts";
+import { cleanUrl } from "./links.ts";
 import { attr, blocks, stripHtml, text, truncate } from "./xml.ts";
 
 /** A normalized record straight out of a feed, before classification. */
@@ -36,16 +37,8 @@ export const fnv1a = (s: string) => {
 const ARXIV_ID = /arxiv\.org\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})/i;
 export const arxivId = (url: string) => ARXIV_ID.exec(url)?.[1] ?? null;
 
-export const canonicalUrl = (u: string) => {
-  try {
-    const url = new URL(u);
-    url.hash = "";
-    for (const k of [...url.searchParams.keys()]) if (/^(utm_|ref$|source$)/.test(k)) url.searchParams.delete(k);
-    return url.toString().replace(/\/$/, "");
-  } catch {
-    return u;
-  }
-};
+/** For identity only (dedupe keys). Links are stored as the publisher wrote them: some servers 404 without the slash. */
+export const canonicalUrl = (u: string) => cleanUrl(u).replace(/\/$/, "");
 
 // ── arXiv ────────────────────────────────────────────────────────────────
 const ARXIV_QUERY =
@@ -97,7 +90,7 @@ export const parseHn = (body: string): Raw[] => {
   return (data.hits ?? []).flatMap((h) => {
     if (!h.title || !h.created_at_i) return [];
     const discuss = `https://news.ycombinator.com/item?id=${h.objectID}`;
-    const url = h.url ? canonicalUrl(h.url) : discuss;
+    const url = h.url ? cleanUrl(h.url) : discuss;
     const ax = arxivId(url);
     return [
       {
@@ -238,13 +231,12 @@ export const parseFeed = (name: string) => (xml: string): Raw[] => {
     if (!url || !title) return [];
     const body = isAtom ? text(e, "summary") || text(e, "content") : text(e, "description") || text(e, "content:encoded");
     const date = isAtom ? text(e, "published") || text(e, "updated") : text(e, "pubDate") || text(e, "dc:date");
-    const curl = canonicalUrl(url);
     return [
       {
-        id: `rss:${fnv1a(curl)}`,
+        id: `rss:${fnv1a(canonicalUrl(url))}`,
         kind: "post" as const,
         title,
-        url: curl,
+        url: cleanUrl(url),
         source: name,
         author: (isAtom ? text(blocks(e, "author")[0] ?? "", "name") : text(e, "dc:creator") || text(e, "author")) || null,
         summary: truncate(stripHtml(body), 600),
@@ -257,6 +249,7 @@ export const parseFeed = (name: string) => (xml: string): Raw[] => {
   });
 };
 
+/** Every blog passes the relevance gate post by post, so broad feeds only contribute their agent work. */
 export const BLOGS: ReadonlyArray<[name: string, url: string]> = [
   ["Simon Willison", "https://simonwillison.net/atom/everything/"],
   ["Latent Space", "https://www.latent.space/feed"],
@@ -264,7 +257,48 @@ export const BLOGS: ReadonlyArray<[name: string, url: string]> = [
   ["Hugging Face", "https://huggingface.co/blog/feed.xml"],
   ["GitHub Blog", "https://github.blog/feed/"],
   ["Cloudflare Blog", "https://blog.cloudflare.com/rss/"],
+  ["OpenAI", "https://openai.com/news/rss.xml"],
+  ["Martin Fowler", "https://martinfowler.com/feed.atom"],
+  ["Mitchell Hashimoto", "https://mitchellh.com/feed.xml"],
+  ["Armin Ronacher", "https://lucumr.pocoo.org/feed.atom"],
+  ["Hamel Husain", "https://hamel.dev/index.xml"],
+  ["Geoffrey Huntley", "https://ghuntley.com/rss/"],
+  ["Kent Beck", "https://tidyfirst.substack.com/feed"],
+  ["Addy Osmani", "https://addyo.substack.com/feed"],
 ];
 export const blogs: Source[] = BLOGS.map(([name, url]) => ({ name, url, parse: parseFeed(name) }));
 
-export const ALL_SOURCES: Source[] = [arxiv, ...hn, ...releases, ...blogs];
+// ── Lobsters (RSS): links the community picked, each with its own discussion ──
+export const parseLobsters = (xml: string): Raw[] =>
+  blocks(xml, "item")
+    .slice(0, 25)
+    .flatMap((e) => {
+      const link = text(e, "link");
+      const title = stripHtml(text(e, "title"));
+      if (!link || !title) return [];
+      const discuss = text(e, "comments") || text(e, "guid") || null;
+      const ax = arxivId(link);
+      // "user@users.lobste.rs (user)" → "user"
+      const by = text(e, "author");
+      const author = /\(([^)]+)\)\s*$/.exec(by)?.[1] ?? (by.split("@")[0] || null);
+      return [
+        {
+          id: ax ? `arxiv:${ax}` : `lobsters:${fnv1a(discuss ?? link)}`,
+          kind: ax ? ("paper" as const) : ("discussion" as const),
+          title,
+          url: ax ? `https://arxiv.org/abs/${ax}` : cleanUrl(link),
+          source: ax ? "arXiv" : "Lobsters",
+          author,
+          // Link posts carry only a "Comments" link as their description.
+          summary: truncate(stripHtml(text(e, "description")).replace(/^\s*comments\s*$/i, ""), 600),
+          publishedAt: Date.parse(text(e, "pubDate")) || Date.now(),
+          points: null,
+          comments: null,
+          discussUrl: discuss,
+        },
+      ];
+    });
+
+export const lobsters: Source = { name: "Lobsters", url: "https://lobste.rs/t/ai.rss", parse: parseLobsters };
+
+export const ALL_SOURCES: Source[] = [arxiv, ...hn, lobsters, ...releases, ...blogs];

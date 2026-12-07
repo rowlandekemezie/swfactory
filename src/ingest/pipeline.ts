@@ -5,6 +5,7 @@ import { classify, isRelevant } from "../domain/classify.ts";
 import type { Item } from "../domain/model.ts";
 import type { Items } from "../db/items.ts";
 import { findPicture, type Target } from "./images.ts";
+import { checkLink } from "./links.ts";
 import { ALL_SOURCES, type Raw, type Source } from "./sources.ts";
 
 export class FetchError extends Data.TaggedError("FetchError")<{ readonly url: string; readonly reason: string }> {}
@@ -24,7 +25,8 @@ export const fetchText = (url: string) =>
     catch: (e) => new FetchError({ url, reason: e instanceof Error ? e.message : String(e) }),
   }).pipe(
     Effect.timeout("12 seconds"),
-    Effect.retry({ times: 2, schedule: Schedule.exponential("400 millis") }),
+    // A 4xx (other than timeouts and rate limits) won't change on retry; don't spend subrequests on it.
+    Effect.retry({ times: 2, schedule: Schedule.exponential("400 millis"), while: (e) => !("reason" in e && /^HTTP 4(?!08|29)\d\d/.test(String(e.reason))) }),
   );
 
 /** Classify, gate on relevance, and normalize into storable items. */
@@ -104,3 +106,38 @@ export const enrichPictures = (items: Items, budget = { papers: 4, pages: 10 }) 
     yield* items.dropSharedPreviews;
     return report;
   }).pipe(Effect.withSpan("ingest.pictures"));
+
+export interface LinkReport {
+  checked: number;
+  ok: number;
+  moved: number;
+  dead: number;
+  unsure: number;
+}
+
+/**
+ * Check that stories still lead somewhere. Own cron, ~12 links a run (each may take two requests,
+ * plus redirects), so it never competes with the feed or the pictures for subrequests.
+ */
+export const checkLinks = (items: Items, budget = 12) =>
+  Effect.gen(function* () {
+    const due = yield* items.linkPending(budget);
+    const report: LinkReport = { checked: 0, ok: 0, moved: 0, dead: 0, unsure: 0 };
+    yield* Effect.forEach(
+      due,
+      (d) =>
+        checkLink(d.url).pipe(
+          Effect.tap((v) => {
+            report.checked++;
+            if (v.dead) report.dead++;
+            else if (v.moved) report.moved++;
+            else if (v.status >= 200 && v.status < 400) report.ok++;
+            else report.unsure++;
+            return items.setLink(d.id, v);
+          }),
+          Effect.catch(() => Effect.void),
+        ),
+      { concurrency: 4, discard: true },
+    );
+    return report;
+  }).pipe(Effect.withSpan("ingest.links"));

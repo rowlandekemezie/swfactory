@@ -62,7 +62,10 @@ export const Q = (s: string) =>
 const KIND_ICON: Record<Kind, IconName> = { paper: "paper", release: "release", discussion: "thread", post: "post" };
 const kindName = (k: Kind) => KINDS.find((x) => x.id === k)!.label.replace(/s$/, "");
 const kindLabel = (k: Kind) => html`<span class="kind">${I(KIND_ICON[k], 14)}${kindName(k)}</span>`;
-const sourceOf = (i: Item) => (i.source === "Hacker News" ? domain(i.url) || "news.ycombinator.com" : i.source);
+// Community sources (Hacker News, Lobsters) name the article's site; the discussion link credits them.
+const sourceOf = (i: Item) => (i.kind === "discussion" ? domain(i.url) || i.source : i.source);
+/** Lobsters' feed carries no comment count, so its link just says where the discussion is. */
+const discussLabel = (i: Item) => (i.comments == null ? (i.source === "Lobsters" ? "Lobsters discussion" : "Discussion") : plural(i.comments, "comment"));
 
 export const tagLink = (tag: string, href?: string, current = false) =>
   html`<a class="tag" href="${href ?? `/?tag=${tag}`}"${raw(current ? ' aria-current="true"' : "")}>#${tag}</a>`;
@@ -78,7 +81,7 @@ export const feedRow = (i: Ranked, now = Date.now()) => html`<li class="row${has
       ${kindLabel(i.kind)}
       <span class="src">${mark(i)}${sourceOf(i)}</span>
       <time datetime="${new Date(i.publishedAt).toISOString()}" title="${new Date(i.publishedAt).toUTCString()}">${ago(i.publishedAt, now)} ago</time>
-      ${i.discussUrl ? html`<a href="${i.discussUrl}" rel="noopener" target="_blank">${plural(i.comments ?? 0, "comment")}</a>` : ""}
+      ${i.discussUrl ? html`<a href="${i.discussUrl}" rel="noopener" target="_blank">${discussLabel(i)}</a>` : ""}
     </div>
     ${i.summary ? html`<p class="tl">${Q(i.summary)}</p>` : ""}
   </div>
@@ -201,7 +204,7 @@ export const reels = (items: Ranked[]) => html`<div class="reels" data-reels tab
         <div><button type="button" data-save="${i.id}" aria-pressed="false" aria-label="Save">${I("bookmark", 19)}</button><small>Save</small></div>
         <div><a href="${i.url}" target="_blank" rel="noopener" aria-label="Open source">${I("external", 19)}</a><small>Open</small></div>
         <div><button type="button" data-share="${itemHref(i.id)}" aria-label="Copy link">${I("link", 19)}</button><small>Share</small></div>
-        ${i.discussUrl ? html`<div><a href="${i.discussUrl}" target="_blank" rel="noopener" aria-label="Discussion">${I("thread", 19)}</a><small>${i.comments ?? 0}</small></div>` : ""}
+        ${i.discussUrl ? html`<div><a href="${i.discussUrl}" target="_blank" rel="noopener" aria-label="Discussion">${I("thread", 19)}</a><small>${i.comments ?? ""}</small></div>` : ""}
       </div>
     </div>
   </section>`,
@@ -241,10 +244,13 @@ export const itemPage = (i: Ranked, related: Ranked[]) => {
     ${human(i.author) ? html`<p class="byline">${human(i.author)}</p>` : ""}
     ${hasPic(i) ? itemPic(i) : ""}
     ${i.summary ? html`<p class="abstract">${Q(i.summary)}</p>` : ""}
+    ${i.dead ? html`<p class="gone" role="note">${I("alert", 15)}<span>This page was gone the last two times we checked, so the story is no longer in the feed. The Internet Archive may have a copy.</span></p>` : ""}
     <div class="btns">
-      <a class="btn pri" href="${i.url}" target="_blank" rel="noopener">Open source ${I("external", 15)}</a>
+      ${i.dead
+        ? html`<a class="btn pri" href="https://web.archive.org/web/${i.url}" target="_blank" rel="noopener">Archived copy ${I("external", 15)}</a><a class="btn" href="${i.url}" target="_blank" rel="noopener">Original link</a>`
+        : html`<a class="btn pri" href="${i.url}" target="_blank" rel="noopener">Open source ${I("external", 15)}</a>`}
       ${isPaper ? html`<a class="btn" href="https://arxiv.org/pdf/${ax}" target="_blank" rel="noopener">PDF</a><a class="btn" href="https://alphaxiv.org/abs/${ax}" target="_blank" rel="noopener">Discuss on alphaXiv</a>` : ""}
-      ${i.discussUrl ? html`<a class="btn" href="${i.discussUrl}" target="_blank" rel="noopener">${plural(i.comments ?? 0, "comment")}</a>` : ""}
+      ${i.discussUrl ? html`<a class="btn" href="${i.discussUrl}" target="_blank" rel="noopener">${discussLabel(i)}</a>` : ""}
       <button class="btn" type="button" data-save="${i.id}" aria-pressed="false">${I("bookmark", 15)}Save</button>
       <button class="btn" type="button" data-share="${itemHref(i.id)}">${I("link", 15)}Copy link</button>
     </div>

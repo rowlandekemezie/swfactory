@@ -73,7 +73,7 @@ ${items
 // ── llms.txt ─────────────────────────────────────────────────────────────
 export const llmsTxt = () => `# swfactory
 
-> ${SITE.tagline} News is ingested from arXiv, Hacker News, GitHub releases and engineering blogs; lessons are original.
+> ${SITE.tagline} News is ingested from arXiv, Hacker News, Lobsters, GitHub releases and engineering blogs; lessons are original.
 
 ## Learn
 ${tracks.flatMap((t) => t.lessons.map((l) => `- [${t.title}: ${l.title}](${SITE.origin}/learn/${t.slug}/${l.slug}.md): ${l.summary}`)).join("\n")}

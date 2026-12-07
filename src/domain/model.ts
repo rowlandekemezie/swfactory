@@ -24,6 +24,8 @@ export interface Item {
   discussUrl: string | null;
   /** A picture for the item, when one exists and may be shown. */
   image?: ItemImage | null;
+  /** The link failed two checks in a row: the page is gone or now redirects to a home page. */
+  dead?: boolean;
 }
 
 export interface ItemImage {

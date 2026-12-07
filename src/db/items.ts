@@ -22,6 +22,7 @@ interface Row {
   image_kind?: string | null;
   image_caption?: string | null;
   image_credit?: string | null;
+  link_fails?: number | null;
 }
 
 /** `generic` marks a site-wide default preview: remembered so it is never picked again, never shown. */
@@ -43,7 +44,11 @@ const toItem = (r: Row): Item => ({
   comments: r.comments,
   discussUrl: r.discuss_url,
   image: r.image && SHOWN.has(r.image_kind ?? "") ? { url: r.image, kind: r.image_kind as ItemImage["kind"], caption: r.image_caption ?? null, credit: r.image_credit ?? null } : null,
+  dead: (r.link_fails ?? 0) >= 2,
 });
+
+/** Lists never show a story whose link is gone; its page stays reachable by direct link. */
+const LIVE = "items.link_fails < 2";
 
 export type Ranked = Item & { score: number };
 /**
@@ -64,7 +69,7 @@ const rank = (items: Item[], now = Date.now()): Ranked[] => {
 };
 
 const BASE_COLS = "id, kind, title, url, source, author, summary, tags, published_at, ingested_at, relevance, points, comments, discuss_url";
-const COLS = `${BASE_COLS}, image, image_kind, image_caption, image_credit`;
+const COLS = `${BASE_COLS}, image, image_kind, image_caption, image_credit, link_fails`;
 
 export interface FeedQuery {
   kind?: Kind | undefined;
@@ -76,11 +81,11 @@ export interface FeedQuery {
 export const makeItems = (db: QueryDatabaseClient) => {
   const feed = (q: FeedQuery) =>
     Effect.gen(function* () {
-      const where: string[] = [];
+      const where: string[] = [LIVE];
       const binds: unknown[] = [];
       if (q.kind) where.push("kind = ?"), binds.push(q.kind);
       if (q.tag) where.push("EXISTS (SELECT 1 FROM json_each(items.tags) WHERE value = ?)"), binds.push(q.tag);
-      const sql = `SELECT ${COLS} FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY published_at DESC LIMIT ?`;
+      const sql = `SELECT ${COLS} FROM items WHERE ${where.join(" AND ")} ORDER BY published_at DESC LIMIT ?`;
       const res = yield* db
         .prepare(sql)
         .bind(...binds, q.sort === "new" ? (q.limit ?? 60) : 400)
@@ -113,7 +118,7 @@ export const makeItems = (db: QueryDatabaseClient) => {
         `SELECT ${COLS.split(", ").map((c) => "items." + c).join(", ")},
                 snippet(items_fts, 1, '<mark>', '</mark>', '…', 18) AS snippet
          FROM items_fts JOIN items ON items.rowid = items_fts.rowid
-         WHERE items_fts MATCH ? ORDER BY bm25(items_fts, 4.0, 1.0, 2.0, 1.0) LIMIT ?`,
+         WHERE items_fts MATCH ? AND ${LIVE} ORDER BY bm25(items_fts, 4.0, 1.0, 2.0, 1.0) LIMIT ?`,
       )
       .bind(match, limit)
       .all<Row & { snippet: string }>()
@@ -127,7 +132,7 @@ export const makeItems = (db: QueryDatabaseClient) => {
       : db
           .prepare(
             `SELECT ${COLS}, (SELECT count(*) FROM json_each(items.tags) WHERE value IN (${item.tags.map(() => "?").join(",")})) AS overlap
-             FROM items WHERE id != ? ORDER BY overlap DESC, published_at DESC LIMIT ?`,
+             FROM items WHERE id != ? AND ${LIVE} ORDER BY overlap DESC, published_at DESC LIMIT ?`,
           )
           .bind(...item.tags, item.id, limit)
           .all<Row>()
@@ -162,9 +167,9 @@ export const makeItems = (db: QueryDatabaseClient) => {
   const count = db.prepare("SELECT count(*) AS n FROM items").first<{ n: number }>().pipe(Effect.map((r) => r?.n ?? 0));
 
   const stats = Effect.gen(function* () {
-    const kinds = yield* db.prepare("SELECT kind, count(*) AS n FROM items GROUP BY kind").all<{ kind: Kind; n: number }>();
+    const kinds = yield* db.prepare(`SELECT kind, count(*) AS n FROM items WHERE ${LIVE} GROUP BY kind`).all<{ kind: Kind; n: number }>();
     const tags = yield* db
-      .prepare("SELECT value AS tag, count(*) AS n FROM items, json_each(items.tags) GROUP BY value ORDER BY n DESC")
+      .prepare(`SELECT value AS tag, count(*) AS n FROM items, json_each(items.tags) WHERE ${LIVE} GROUP BY value ORDER BY n DESC`)
       .all<{ tag: string; n: number }>();
     const week = yield* db
       .prepare("SELECT count(*) AS n FROM items WHERE published_at > ?")
@@ -232,12 +237,38 @@ export const makeItems = (db: QueryDatabaseClient) => {
   /** Recent papers with figures, for the home shelf. */
   const figures = (limit = 10) =>
     db
-      .prepare(`SELECT ${COLS} FROM items WHERE image_kind = 'figure' AND image != '' ORDER BY published_at DESC LIMIT ?`)
+      .prepare(`SELECT ${COLS} FROM items WHERE image_kind = 'figure' AND image != '' AND ${LIVE} ORDER BY published_at DESC LIMIT ?`)
       .bind(limit)
       .all<Row>()
       .pipe(Effect.map((r) => r.results.map((row) => ({ ...toItem(row), score: factoryScore(toItem(row)) }))));
 
-  return { feed, get, search, related, upsertAll, count, stats, runs, recordRun, pruneRuns, picturePending, setPicture, deferPicture, dropSharedPreviews, pictureOf, figures };
+  /**
+   * Links due a check, publisher posts first, then newest: never checked, failed once an hour ago (confirm before hiding),
+   * or last checked a week ago. Hacker News discussion pages are skipped; they are the source itself.
+   */
+  const linkPending = (limit: number, now = Date.now()) =>
+    db
+      .prepare(
+        `SELECT id, url FROM items
+         WHERE kind IN ('post', 'discussion') AND url NOT LIKE 'https://news.ycombinator.com/%'
+           AND (link_checked_at IS NULL OR (link_fails = 1 AND link_checked_at < ?) OR link_checked_at < ?)
+         ORDER BY link_checked_at IS NOT NULL, kind = 'post' DESC, published_at DESC LIMIT ?`,
+      )
+      .bind(now - 3_600_000, now - 7 * 864e5, limit)
+      .all<{ id: string; url: string }>()
+      .pipe(Effect.map((r) => r.results));
+
+  const setLink = (id: string, v: { status: number; dead: boolean; moved: string | null }, now = Date.now()) =>
+    db
+      .prepare(
+        `UPDATE items SET link_status = ?, link_checked_at = ?, url = coalesce(?, url),
+           link_fails = CASE WHEN ? THEN link_fails + 1 ELSE 0 END
+         WHERE id = ?`,
+      )
+      .bind(v.status, now, v.moved, v.dead ? 1 : 0, id)
+      .run();
+
+  return { feed, get, search, related, upsertAll, count, stats, runs, recordRun, pruneRuns, picturePending, setPicture, deferPicture, dropSharedPreviews, pictureOf, figures, linkPending, setLink };
 };
 
 export type Items = ReturnType<typeof makeItems>;

@@ -751,6 +751,8 @@ canvas.floor { display: block; width: 100%; height: 300px; }
 .assumptions { color: var(--ink-3); font-size: 13px; line-height: 1.6; max-width: 80ch; }
 .toy-flag { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: var(--ink-3); font-size: 13px; line-height: 1.4; }
 .toy-flag svg { flex: none; }
+.gone { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 10px; color: var(--ink-2); font-size: 14.5px; line-height: 1.5; max-width: 62ch; }
+.gone svg { flex: none; margin-top: 3px; color: var(--crit-ink); }
 
 /* ── reels ────────────────────────────────────────────────────────────────── */
 body.reels-body footer.site { display: none; }
