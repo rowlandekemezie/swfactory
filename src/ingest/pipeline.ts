@@ -155,7 +155,7 @@ export interface CarouselReport {
  * Write carousels for the stories people are most likely to see: the top of the hot feed and the
  * newest arrivals, a few per run. Each one costs a page fetch and one model call.
  */
-export const makeCarousels = <R>(items: Items, run: Run<R>, budget = 4) =>
+export const makeCarousels = <R>(items: Items, run: Run<R>, budget = 8) =>
   Effect.gen(function* () {
     const hot = yield* items.feed({ limit: 80 });
     const fresh = yield* items.feed({ sort: "new", limit: 40 });
