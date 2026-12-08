@@ -284,7 +284,7 @@ export const aboutPage = () => html`<div class="wrap" style="max-width:860px">
       <li>Speculation Rules prerender the page you're about to open, and cross-document View Transitions animate between them. No framework. One 28 KB display font, preloaded.</li>
     </ul>
     <h2 id="sources">Where the stories come from</h2>
-    <p>Searches on arXiv, Hacker News, Lobsters and Bluesky's public search; GitHub releases of the main agent tools; and nearly forty engineering blogs and newsletters. Every source and its last run is on the <a href="/status">status page</a>. The home timeline shows the newest stories first; Top ranks them by relevance, engagement and age.</p>
+    <p>Searches on arXiv, Hacker News and Lobsters; the public Bluesky feeds of people who write about agents; GitHub releases of the main agent tools; and over thirty engineering blogs and newsletters. Every source and its last run is on the <a href="/status">status page</a>. The home timeline shows the newest stories first; Top ranks them by relevance, engagement and age.</p>
     <p>X (Twitter) is not read. Its API is paid and scraping it breaks its terms. Much of what is shared there links to the same blogs, papers and releases, so those stories arrive here anyway.</p>
     <h2 id="api">API</h2>
     <p>Every endpoint is a plain <code>GET</code>: open, cache-friendly, no key needed.</p>

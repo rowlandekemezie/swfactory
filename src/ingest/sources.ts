@@ -134,63 +134,53 @@ export const hn: Source[] = HN_QUERIES.map(([q, min]) => ({
   parse: parseHn,
 }));
 
-// ── Bluesky (public AppView search): the conversation, post by post ──────
-interface BskyPost {
-  uri: string;
-  author: { handle: string; displayName?: string };
-  record: { text?: string; createdAt?: string; reply?: unknown; langs?: string[]; facets?: Array<{ features?: Array<{ $type?: string; uri?: string }> }> };
-  embed?: { $type?: string; external?: { uri?: string; title?: string; description?: string }; media?: { external?: { uri?: string; title?: string; description?: string } } };
-  likeCount?: number;
-  replyCount?: number;
-  repostCount?: number;
-}
+// ── Bluesky (public profile feeds): people in the conversation, post by post ──
+/**
+ * Every Bluesky profile publishes its posts at bsky.app/profile/<handle>/rss, no sign-in needed.
+ * (Search needs a signed-in account, so it isn't used.) Each post passes the relevance gate,
+ * so only the agent talk gets through.
+ */
+export const BSKY_PEOPLE: ReadonlyArray<[name: string, handle: string]> = [
+  ["Simon Willison", "simonwillison.net"],
+  ["Armin Ronacher", "mitsuhiko.at"],
+  ["Tim Kellogg", "timkellogg.me"],
+  ["swyx", "swyx.io"],
+  ["Addy Osmani", "addyosmani.com"],
+  ["Mitchell Hashimoto", "mitchellh.com"],
+];
 
 /** Posts older than this are someone else's news by now. */
 const BSKY_MAX_AGE = 21 * 864e5;
-const BSKY_MIN_LIKES = 8;
 
-export const bskyPostUrl = (uri: string, handle: string) => {
-  const rkey = uri.split("/").pop() ?? "";
-  return `https://bsky.app/profile/${handle}/post/${rkey}`;
-};
-
-export const parseBluesky = (body: string, now = Date.now()): Raw[] => {
-  const data = JSON.parse(body) as { posts?: BskyPost[] };
-  return (data.posts ?? []).flatMap((p) => {
-    const text = (p.record.text ?? "").replace(/\s+/g, " ").trim();
-    const at = Date.parse(p.record.createdAt ?? "");
-    // Top-level posts with something to say, liked by more than a handful of people.
-    if (p.record.reply || text.length < 40 || !at || now - at > BSKY_MAX_AGE || (p.likeCount ?? 0) < BSKY_MIN_LIKES) return [];
-    if (p.record.langs?.length && !p.record.langs.some((l) => l.startsWith("en"))) return [];
-    const ext = p.embed?.external ?? p.embed?.media?.external;
-    const facetLink = p.record.facets?.flatMap((f) => f.features ?? []).find((f) => f.$type === "app.bsky.richtext.facet#link")?.uri;
-    const link = ext?.uri ?? facetLink;
-    const post = bskyPostUrl(p.uri, p.author.handle);
-    const ax = link ? arxivId(link) : null;
+export const parseBskyProfile = (name: string, handle: string, now = Date.now()) => (xml: string): Raw[] =>
+  blocks(xml, "item").flatMap((e) => {
+    const post = text(e, "link");
+    const body = stripHtml(text(e, "description")).replace(/\s+/g, " ").trim();
+    const at = Date.parse(text(e, "pubDate"));
+    // Top-level posts with something to say. A bad date is skipped, never treated as "now".
+    if (!post.startsWith("https://bsky.app/") || body.length < 40 || body.startsWith("@") || !at || now - at > BSKY_MAX_AGE) return [];
     return [
       {
-        id: `bsky:${fnv1a(p.uri)}`,
+        id: `bsky:${fnv1a(text(e, "guid") || post)}`,
         kind: "discussion" as const,
-        // The post is the headline; the link it shares (if any) is the context.
-        title: truncate(text, 300),
-        url: ax ? `https://arxiv.org/abs/${ax}` : link && /^https?:\/\//.test(link) ? cleanUrl(link) : post,
+        // The post is the headline: someone talking, not a title.
+        title: truncate(body, 300),
+        url: post,
         source: "Bluesky",
-        author: p.author.displayName?.trim() || p.author.handle,
-        summary: ext?.title ? truncate([ext.title, ext.description].filter(Boolean).join(". "), 400) : "",
+        author: name,
+        summary: "",
         publishedAt: at,
-        points: p.likeCount ?? 0,
-        comments: p.replyCount ?? 0,
+        points: null,
+        comments: null,
         discussUrl: post,
       },
     ];
   });
-};
 
-export const BSKY_QUERIES = ["software factory", "harness engineering", "claude code", "coding agents", "agentic coding", "context engineering"];
-export const bluesky: Source[] = BSKY_QUERIES.map((q) => ({
-  name: `Bluesky: ${q}`,
-  url: `https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent(`"${q}"`)}&sort=top&lang=en&limit=50`,
-  parse: (body: string) => parseBluesky(body),
+export const bluesky: Source[] = BSKY_PEOPLE.map(([name, handle]) => ({
+  name: `Bluesky: @${handle}`,
+  url: `https://bsky.app/profile/${handle}/rss`,
+  parse: (xml: string) => parseBskyProfile(name, handle)(xml),
 }));
 
 // ── GitHub releases (Atom) ───────────────────────────────────────────────
@@ -345,7 +335,6 @@ export const BLOGS: ReadonlyArray<[name: string, url: string]> = [
   ["Anthropic", "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_engineering.xml"],
   ["Pragmatic Engineer", "https://newsletter.pragmaticengineer.com/feed"],
   ["Peter Steinberger", "https://steipete.me/rss.xml"],
-  ["Jesse Vincent", "https://blog.fsck.com/atom.xml"],
   ["Steve Yegge", "https://steve-yegge.medium.com/feed"],
   ["Harper Reed", "https://harper.blog/index.xml"],
   ["Thorsten Ball", "https://registerspill.thorstenball.com/feed"],
@@ -357,11 +346,9 @@ export const BLOGS: ReadonlyArray<[name: string, url: string]> = [
   ["David Crawshaw", "https://crawshaw.io/atom.xml"],
   ["Ethan Mollick", "https://www.oneusefulthing.org/feed"],
   ["Interconnects", "https://www.interconnects.ai/feed"],
-  ["LangChain", "https://blog.langchain.com/rss/"],
   ["Answer.AI", "https://www.answer.ai/index.xml"],
   ["Fly.io", "https://fly.io/blog/feed.xml"],
   ["Sourcegraph", "https://sourcegraph.com/blog/rss.xml"],
-  ["Every", "https://every.to/chain-of-thought/feed.xml"],
   ["antirez", "https://antirez.com/rss"],
   ["Max Woolf", "https://minimaxir.com/index.xml"],
   // AINews: a daily digest of what AI Twitter, Reddit and Discord talked about.

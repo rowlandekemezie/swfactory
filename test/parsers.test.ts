@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { classify, factoryScore, isRelevant } from "../src/domain/classify.ts";
 import { refine } from "../src/ingest/pipeline.ts";
-import { arxivId, canonicalUrl, parseAinews, parseArxiv, parseBluesky, parseFeed, parseGithubReleases, parseHn, releaseSummary, releaseTitle } from "../src/ingest/sources.ts";
+import { arxivId, canonicalUrl, parseAinews, parseArxiv, parseBskyProfile, parseFeed, parseGithubReleases, parseHn, releaseSummary, releaseTitle } from "../src/ingest/sources.ts";
 import { whoOf } from "../src/render/people.ts";
 import { decodeEntities, stripHtml } from "../src/ingest/xml.ts";
 
@@ -164,56 +164,31 @@ describe("releaseSummary: changesets", () => {
 
 describe("Bluesky", () => {
   const now = Date.parse("2026-12-08T12:00:00Z");
-  const post = (over: Record<string, unknown> = {}, record: Record<string, unknown> = {}) => ({
-    uri: "at://did:plc:abc123/app.bsky.feed.post/3lxyzrkey",
-    author: { handle: "dev.example.com", displayName: "Dana Dev" },
-    record: { text: "Our coding agents now open every pull request in the software factory; humans review the specs.", createdAt: "2026-12-07T09:00:00Z", langs: ["en"], ...record },
-    likeCount: 42,
-    replyCount: 7,
-    ...over,
-  });
-  const body = (...posts: unknown[]) => JSON.stringify({ posts });
+  const item = (text: string, date = "Mon, 07 Dec 2026 09:00:00 +0000", rkey = "3lxyzrkey") =>
+    `<item><link>https://bsky.app/profile/dev.example.com/post/${rkey}</link><description>${text}</description><pubDate>${date}</pubDate><guid isPermaLink="false">at://did:plc:abc/app.bsky.feed.post/${rkey}</guid></item>`;
+  const feed = (...items: string[]) => `<rss version="2.0"><channel><title>@dev.example.com - Dana Dev</title>${items.join("")}</channel></rss>`;
+  const say = "Our coding agents now open every pull request in the software factory; humans review the specs.";
 
-  test("a post becomes a discussion that links to the thread", () => {
-    const [r] = parseBluesky(body(post()), now);
+  test("a post becomes a discussion by the person, linking to the thread", () => {
+    const [r] = parseBskyProfile("Dana Dev", "dev.example.com", now)(feed(item(say)));
     expect(r!.id).toStartWith("bsky:");
     expect(r!.kind).toBe("discussion");
     expect(r!.source).toBe("Bluesky");
     expect(r!.author).toBe("Dana Dev");
+    expect(r!.title).toBe(say);
     expect(r!.url).toBe("https://bsky.app/profile/dev.example.com/post/3lxyzrkey");
     expect(r!.discussUrl).toBe(r!.url);
-    expect(r!.points).toBe(42);
-    expect(r!.comments).toBe(7);
   });
 
-  test("a shared link becomes the story's link and its card the summary", () => {
-    const [r] = parseBluesky(body(post({ embed: { $type: "app.bsky.embed.external#view", external: { uri: "https://blog.example.com/factory?utm_source=bsky", title: "The factory", description: "How we ship" } } })), now);
-    expect(r!.url).toBe("https://blog.example.com/factory");
-    expect(r!.summary).toBe("The factory. How we ship");
-    expect(r!.discussUrl).toBe("https://bsky.app/profile/dev.example.com/post/3lxyzrkey");
-  });
-
-  test("a link in the text is used when there is no card", () => {
-    const [r] = parseBluesky(body(post({}, { facets: [{ features: [{ $type: "app.bsky.richtext.facet#link", uri: "https://arxiv.org/abs/2512.01234" }] }] })), now);
-    expect(r!.url).toBe("https://arxiv.org/abs/2512.01234");
-  });
-
-  test("skips replies, stale, unpopular, short and non-English posts", () => {
-    const out = parseBluesky(
-      body(
-        post({}, { reply: { parent: {} } }),
-        post({}, { createdAt: "2026-10-01T00:00:00Z" }),
-        post({ likeCount: 2 }),
-        post({}, { text: "claude code!" }),
-        post({}, { langs: ["ja"] }),
-      ),
-      now,
+  test("skips replies, stale, short and undated posts", () => {
+    const out = parseBskyProfile("Dana Dev", "dev.example.com", now)(
+      feed(item(`@someone.bsky.social ${say}`), item(say, "Mon, 05 Oct 2026 09:00:00 +0000"), item("claude code!"), item(say, "not a date")),
     );
     expect(out).toHaveLength(0);
   });
 
-  test("the person who posted is the author, not the linked site", () => {
-    const [r] = parseBluesky(body(post({ embed: { external: { uri: "https://github.com/acme/tool", title: "acme/tool" } } })), now);
+  test("the person who posted is the author, with their handle", () => {
+    const [r] = parseBskyProfile("Dana Dev", "dev.example.com", now)(feed(item(say)));
     const w = whoOf({ ...refine([r!])[0]!, image: null, dead: false, slides: null });
     expect(w.name).toBe("Dana Dev");
     expect(w.handle).toBe("@dev.example.com");
