@@ -46,6 +46,13 @@ describe("carousel validation", () => {
     expect(validate({ ...good, hook: `${TITLE}?` }, ABSTRACT, TITLE)).toEqual({ ok: false, why: "hook-is-title" });
   });
 
+  test("rejects text that stops mid-sentence, allows issue numbers", () => {
+    expect(validate({ ...good, hook: "How does it decide which model handles each step without spending more than it" }, ABSTRACT, TITLE).ok).toBe(false);
+    expect(validate({ ...good, steps: [...good.steps.slice(0, 2), "Accept a score of 3 or more,"] }, ABSTRACT, TITLE).ok).toBe(false);
+    expect(validate({ ...good, result: "Summarizing old turns raised the resolve rate from 38.2% to 46.9% on the" }, ABSTRACT, TITLE).ok).toBe(false);
+    expect(validate({ ...good, steps: [...good.steps.slice(0, 2), "Compare resolve rates on PR #4"] }, ABSTRACT, TITLE).ok).toBe(true);
+  });
+
   test("rejects hype, emoji and padding", () => {
     expect(validate({ ...good, why: "A groundbreaking result for every team building agents today." }, ABSTRACT, TITLE).ok).toBe(false);
     expect(validate({ ...good, caption: "Compaction matters a lot for coding agents 🚀 read it" }, ABSTRACT, TITLE).ok).toBe(false);

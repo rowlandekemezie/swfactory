@@ -35,14 +35,14 @@ export interface SourceText {
 export const SCHEMA = {
   type: "object",
   properties: {
-    hook: { type: "string", maxLength: 100, description: "The cover line: a question a software engineer would ask that this source answers, or its most surprising claim in a few words. Under 90 characters. Not the title." },
-    stat_value: { type: "string", maxLength: 16, description: "The single most telling number in the source, copied exactly as written (e.g. 41%, 3.2x, 12,000). Empty string if the source states none." },
-    stat_label: { type: "string", maxLength: 60, description: "What that number measures, at most 8 words. Empty string if there is no number." },
-    problem: { type: "string", maxLength: 260, description: "The problem or question the work addresses. One or two sentences, at most 220 characters." },
+    hook: { type: "string", description: "The cover line: a question a software engineer would ask that this source answers, or its most surprising claim in a few words. Under 90 characters. Not the title." },
+    stat_value: { type: "string", description: "The single most telling number in the source, copied exactly as written (e.g. 41%, 3.2x, 12,000). Empty string if the source states none." },
+    stat_label: { type: "string", description: "What that number measures, at most 8 words. Empty string if there is no number." },
+    problem: { type: "string", description: "The problem or question the work addresses. One or two sentences, at most 220 characters." },
     steps: { type: "array", minItems: 3, maxItems: 3, items: { type: "string", maxLength: 140 }, description: "How it works, as exactly 3 short steps in order, each at most 110 characters." },
-    result: { type: "string", maxLength: 260, description: "What they found, built or shipped. One or two sentences, at most 220 characters." },
-    why: { type: "string", maxLength: 260, description: "Why it matters to engineers building with coding agents. One or two sentences, at most 220 characters." },
-    caption: { type: "string", maxLength: 220, description: "A one or two sentence summary for a social post, at most 200 characters, no hashtags." },
+    result: { type: "string", description: "What they found, built or shipped. One or two sentences, at most 220 characters." },
+    why: { type: "string", description: "Why it matters to engineers building with coding agents. One or two sentences, at most 220 characters." },
+    caption: { type: "string", description: "Your own one or two sentence summary for a social post, at most 200 characters. Not a quote, not a figure caption, no hashtags." },
   },
   required: ["hook", "stat_value", "stat_label", "problem", "steps", "result", "why", "caption"],
 } as const;
@@ -81,7 +81,10 @@ const clean = (s: unknown) =>
         .replace(/^["'\s]+|["'\s]+$/g, "")
         .trim()
     : "";
-const BANNED = /\b(as an ai|language model|i cannot|i can't|groundbreaking|revolutionary|game[- ]chang|cutting[- ]edge|delve|unlock the power)\b|[!#]|\p{Extended_Pictographic}/iu;
+const BANNED = /\b(as an ai|language model|i cannot|i can't|groundbreaking|revolutionary|game[- ]chang|cutting[- ]edge|delve|unlock the power)\b|!|(?:^|\s)#[a-z]|\p{Extended_Pictographic}/iu;
+/** Text that stops mid-thought: a trailing comma or colon, or a last word that cannot end a sentence. */
+const CUT = /[,;:\-–—]$|\b(a|an|the|to|of|and|or|but|which|with|for|than|in|on|by|as|at|from|into|its|their)$/i;
+const SENTENCE_END = /[.?)"'”’]$/;
 
 /** Numbers written with digits, normalized: "12,000" → "12000". */
 const numbers = (s: string) => [...s.replace(/(\d),(?=\d{3}\b)/g, "$1").matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0]);
@@ -107,6 +110,10 @@ export const validate = (raw: unknown, sourceText: string, title: string): Verdi
   for (const k of ["problem", "result", "why"] as const) if (!fit(c[k], 24, 300)) return { ok: false, why: `${k}-length ${c[k].length}` };
   if (!fit(c.caption, 24, 260)) return { ok: false, why: `caption-length ${c.caption.length}` };
   if (c.steps.length < 2 || c.steps.length > 4 || c.steps.some((s) => !fit(s, 6, 160))) return { ok: false, why: `steps ${c.steps.length}` };
+
+  const asks = /^(how|what|why|when|where|which|who|does|do|did|can|could|should|is|are|will|would)\b/i.test(c.hook);
+  const cut = (asks && !c.hook.endsWith("?") ? c.hook : undefined) ?? [c.hook, ...c.steps].find((t) => CUT.test(t)) ?? [c.problem, c.result, c.why, c.caption].find((t) => !SENTENCE_END.test(t));
+  if (cut) return { ok: false, why: `cut-off "…${cut.slice(-30)}"` };
 
   const all = [c.hook, c.problem, ...c.steps, c.result, c.why, c.caption];
   const banned = all.find((s) => BANNED.test(s));
