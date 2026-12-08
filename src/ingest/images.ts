@@ -171,7 +171,7 @@ export const skipPreview = (url: string) => {
 };
 
 // ── fetching ──────────────────────────────────────────────────────────────
-const UA = "swfactory.xyz-preview/1.0 (+https://swfactory.xyz/about)";
+const UA = "swfactory.org-preview/1.0 (+https://swfactory.org/about)";
 
 /**
  * Read a response as text until `stop` says so or `max` bytes, then cancel the rest. Saves CPU and bandwidth.

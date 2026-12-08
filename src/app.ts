@@ -9,7 +9,7 @@ import { refine } from "./ingest/pipeline.ts";
 import { fnv1a } from "./ingest/sources.ts";
 import { BUILD } from "./generated/assets.ts";
 import { imgUrl } from "./img.ts";
-import { page } from "./render/layout.ts";
+import { page, SITE } from "./render/layout.ts";
 import * as P from "./render/pages.ts";
 import * as S from "./render/social.ts";
 import { ART_RE, coverArt, isTopic } from "./render/art.ts";
@@ -96,7 +96,7 @@ export const route = (req: Request, items: Items) =>
       return html(profile ? profile.who.name : "swfactory", S.timeline({ items: list, q, side: sd, stories, profile }), {
         ...social,
         noindex: !!src.length && !profile,
-        jsonLd: plain && tab === "latest" ? { "@context": "https://schema.org", "@type": "WebSite", name: "swfactory", url: "https://swfactory.xyz", potentialAction: { "@type": "SearchAction", target: "https://swfactory.xyz/search?q={q}", "query-input": "required name=q" } } : undefined,
+        jsonLd: plain && tab === "latest" ? { "@context": "https://schema.org", "@type": "WebSite", name: "swfactory", url: SITE.origin, potentialAction: { "@type": "SearchAction", target: `${SITE.origin}/search?q={q}`, "query-input": "required name=q" } } : undefined,
       });
     }
     if (path === "/explore") {

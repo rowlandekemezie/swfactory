@@ -1,11 +1,11 @@
-# swfactory.xyz
+# swfactory.org
 
 **The software factory, shipped daily.** A news + learning site for engineers building software with agents, and for the discipline around them: *harness engineering*.
 
 - **Feed**: papers (arXiv), releases (GitHub), threads (Hacker News, Lobsters), posts (Bluesky, 30+ engineering blogs) and the AINews digest, ingested every 30 minutes. **Latest** is newest-first, **Top** ranks by a transparent *factory score*, **Following** shows the sources you follow. Stories, slide carousels, `j`/`k` to move, double-tap to save.
 - **Learn**: 3 tracks × 4 lessons on harness engineering, evals and verification, and building the software factory. Every lesson has interactive widgets (context-budget visualizer, agent-loop stepper, pass@k calculator), plus progress tracking and glossary hover cards.
 - **Lab**: a Monte-Carlo **harness simulator** (tools × context × compaction × verification) and an animated **factory-floor** queueing simulator.
-- **Dev-first**: `⌘K` palette, full keyboard nav (`?`), `curl swfactory.xyz` returns an ANSI front page, open JSON API, Atom feed, `llms.txt` / `llms-full.txt`, every lesson as `.md`.
+- **Dev-first**: `⌘K` palette, full keyboard nav (`?`), `curl swfactory.org` returns an ANSI front page, open JSON API, Atom feed, `llms.txt` / `llms-full.txt`, every lesson as `.md`.
 
 ## Stack
 
@@ -30,15 +30,15 @@ bun run typecheck
 
 ## Deploy
 
-You need a Cloudflare API token (Workers Scripts:Edit, D1:Edit, Account Settings:Read; plus Zone:Read, DNS:Edit and Workers Routes:Edit on `swfactory.xyz` for the custom domain).
+You need a Cloudflare API token (Workers Scripts:Edit, D1:Edit, Account Settings:Read; plus Zone:Read, DNS:Edit and Workers Routes:Edit on `swfactory.org` for the custom domain).
 
 ```bash
 export CLOUDFLARE_API_TOKEN=...   CLOUDFLARE_ACCOUNT_ID=...
 bun run deploy           # → https://swfactory-…workers.dev
-bun run deploy:domain    # also attaches swfactory.xyz (zone must be on Cloudflare)
+bun run deploy:domain    # also attaches swfactory.org (zone must be on Cloudflare)
 ```
 
-Or push to `main`. `.github/workflows/deploy.yml` checks, tests and deploys. Set the repo secret `CLOUDFLARE_API_TOKEN` and the variables `CLOUDFLARE_ACCOUNT_ID` and `SWF_DOMAIN=swfactory.xyz`.
+Or push to `main`. `.github/workflows/deploy.yml` checks, tests and deploys. Set the repo secret `CLOUDFLARE_API_TOKEN` and the variables `CLOUDFLARE_ACCOUNT_ID` and `SWF_DOMAIN=swfactory.org`.
 
 ## Layout
 

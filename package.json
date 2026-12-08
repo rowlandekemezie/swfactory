@@ -9,7 +9,7 @@
     "destroy": "alchemy destroy --stage prod",
     "typecheck": "tsc --noEmit && tsc --noEmit -p client",
     "test": "bun test",
-    "deploy:domain": "bun run build && SWF_DOMAIN=swfactory.xyz alchemy deploy --stage prod"
+    "deploy:domain": "bun run build && SWF_DOMAIN=swfactory.org alchemy deploy --stage prod"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",

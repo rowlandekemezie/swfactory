@@ -23,7 +23,7 @@ export const MODELS: ReadonlyArray<{ id: string; opts: Record<string, unknown> }
 ];
 /** Sponsor mail, job posts and event plugs have nothing to explain. */
 const PROMO = /\b(sponsors?(-only)?|newsletter|giveaway|webinar|we'?re hiring|job openings?|meetup)\b/i;
-const UA = "Mozilla/5.0 (compatible; swfactory.xyz-carousels/1.0; +https://swfactory.xyz/about)";
+const UA = "Mozilla/5.0 (compatible; swfactory.org-carousels/1.0; +https://swfactory.org/about)";
 
 export interface SourceText {
   text: string;

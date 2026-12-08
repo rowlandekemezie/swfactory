@@ -559,7 +559,7 @@ const boot = () => {
   });
   addEventListener("storage", () => (paintSaves(), paintProgress()));
   // Console easter egg for the curious.
-  console.log("%c▚ swfactory", "font:700 16px ui-monospace;color:#ffb020", "\nOpen API: /api/items.json · /llms.txt · curl swfactory.xyz");
+  console.log("%c▚ swfactory", "font:700 16px ui-monospace;color:#ffb020", "\nOpen API: /api/items.json · /llms.txt · curl swfactory.org");
 };
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

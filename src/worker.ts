@@ -10,6 +10,13 @@ import { makeItems } from "./db/items.ts";
 import { MODELS, SCHEMA, type Run } from "./ingest/carousel.ts";
 import { checkLinks, enrichPictures, ingestAll, makeCarousels } from "./ingest/pipeline.ts";
 
+/** The workers.dev copy stays up (handy for checks) but search engines index only the real domain. */
+const noindex = (res: Response) => {
+  const out = new Response(res.body, res);
+  out.headers.set("x-robots-tag", "noindex");
+  return out;
+};
+
 /** D1: items + FTS5 index + ingestion telemetry. */
 export const DB = Cloudflare.D1.Database("DB", { migrations: "./migrations" });
 
@@ -21,9 +28,12 @@ export default Cloudflare.Worker(
     // every other path falls through to the Worker.
     assets: "./public",
     observability: { enabled: true },
-    // Custom domain (the zone must already be on your Cloudflare account).
-    // Set SWF_DOMAIN=swfactory.xyz at deploy time; leave unset for workers.dev only.
-    ...(globalThis.process?.env?.SWF_DOMAIN ? { domain: globalThis.process.env.SWF_DOMAIN } : {}),
+    // Custom domain (the zone must already be on your Cloudflare account). www is attached too and
+    // the Worker 301s it to the bare domain, so deploys need no zone redirect-rule permission.
+    // Set SWF_DOMAIN=swfactory.org at deploy time; leave unset for workers.dev only.
+    ...(globalThis.process?.env?.SWF_DOMAIN
+      ? { domain: { name: globalThis.process.env.SWF_DOMAIN, aliases: [`www.${globalThis.process.env.SWF_DOMAIN}`] } }
+      : {}),
   },
   Effect.gen(function* () {
     const db = yield* Cloudflare.D1.QueryDatabase(DB);
@@ -88,6 +98,12 @@ export default Cloudflare.Worker(
             : new Request(new URL(request.url, "http://localhost").toString(), { method: request.method, headers: request.headers as unknown as HeadersInit });
         const url = new URL(req.url);
 
+        // One canonical host: www.swfactory.org → swfactory.org, path and query kept.
+        if (url.hostname.startsWith("www.")) {
+          url.hostname = url.hostname.slice(4);
+          return HttpServerResponse.fromWeb(Response.redirect(url.toString(), 301));
+        }
+
         // Local-only manual trigger for the ingest pipeline.
         if (url.pathname === "/__ingest" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) {
           yield* ensureSeeded(items);
@@ -111,7 +127,7 @@ export default Cloudflare.Worker(
         const render = isImagePath(url.pathname) ? serveImage(req, items, images.raw) : route(req, items);
         const res = yield* cached(req, render, (p) => void pending.push(p));
         if (pending.length) yield* Cloudflare.waitUntil(Effect.promise(() => Promise.all(pending)));
-        return HttpServerResponse.fromWeb(res);
+        return HttpServerResponse.fromWeb(url.hostname.endsWith(".workers.dev") ? noindex(res) : res);
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logError("request failed", cause).pipe(

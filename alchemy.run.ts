@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import Web, { DB } from "./src/worker.ts";
 
 /**
- * swfactory.xyz infrastructure: one Worker (SSR + cron ingest + static
+ * swfactory.org infrastructure: one Worker (SSR + cron ingest + static
  * assets) and one D1 database. `alchemy dev` runs it all locally on workerd;
  * `alchemy deploy` ships it to Cloudflare.
  *

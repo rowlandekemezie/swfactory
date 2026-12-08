@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
  * to hide an item: it is checked again an hour later, and hidden only if that
  * check agrees. Moved links are followed and stored at their new address.
  */
-const UA = "Mozilla/5.0 (compatible; swfactory.xyz-links/1.0; +https://swfactory.xyz/about)";
+const UA = "Mozilla/5.0 (compatible; swfactory.org-links/1.0; +https://swfactory.org/about)";
 const GONE = new Set([404, 410]);
 const AUTH_WALL = /\/(login|log-in|signin|sign-in|signup|auth|oauth|consent|captcha|challenge|account)(\/|$|\?)|\/m\/global-identity/i;
 

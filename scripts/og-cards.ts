@@ -56,7 +56,7 @@ h1 { margin-top: 18px; font: 500 ${c.title.length > 48 ? 68 : 80}px/1.04 Newsrea
 <div class="top">${MARK.replace("<svg", '<svg color="#121211"')}<span>swfactory</span></div>
 <div class="eyebrow">${esc(c.eyebrow)}</div>
 <h1>${esc(c.title)}</h1>
-<div class="foot"><span>${esc(c.foot)}</span><b>swfactory.xyz</b></div>
+<div class="foot"><span>${esc(c.foot)}</span><b>swfactory.org</b></div>
 </body></html>`;
 
 await mkdir("public/og", { recursive: true });

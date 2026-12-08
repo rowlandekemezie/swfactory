@@ -6,7 +6,7 @@ import { stripMarkdown } from "../lib/md.ts";
 import { ago, itemHref, rawLesson } from "./pages.ts";
 import { SITE } from "./layout.ts";
 
-// ── terminal (curl swfactory.xyz) ────────────────────────────────────────
+// ── terminal (curl swfactory.org) ────────────────────────────────────────
 const A = { r: "\x1b[0m", b: "\x1b[1m", d: "\x1b[2m", y: "\x1b[33m", c: "\x1b[36m", g: "\x1b[32m", m: "\x1b[35m" };
 const GLYPH: Record<string, string> = { paper: "∂", release: "⇡", discussion: "¶", post: "§" };
 

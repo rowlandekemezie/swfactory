@@ -11,7 +11,7 @@ import { ALL_SOURCES, type Raw, type Source } from "./sources.ts";
 
 export class FetchError extends Data.TaggedError("FetchError")<{ readonly url: string; readonly reason: string }> {}
 
-const UA = "swfactory.xyz-ingest/1.0 (+https://swfactory.xyz/about)";
+const UA = "swfactory.org-ingest/1.0 (+https://swfactory.org/about)";
 
 export const fetchText = (url: string) =>
   Effect.tryPromise({

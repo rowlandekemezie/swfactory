@@ -14,7 +14,7 @@ import { isLogin, STATIC_LOGINS } from "./render/people.ts";
  */
 export const WIDTHS = [96, 240, 480, 960, 1200] as const;
 const IMG_RE = /^\/img\/([^/]+)\/(\d+)\.(webp|jpg)$/;
-const UA = "swfactory.xyz-images/1.0 (+https://swfactory.xyz/about)";
+const UA = "swfactory.org-images/1.0 (+https://swfactory.org/about)";
 const MAX_BYTES = 15_000_000;
 
 export const isImagePath = (path: string) => path.startsWith("/img/") || path.startsWith("/av/");

@@ -5,8 +5,8 @@ import { icon, MARK, type IconName } from "../lib/icons.ts";
 
 export const SITE = {
   name: "swfactory",
-  domain: "swfactory.xyz",
-  origin: "https://swfactory.xyz",
+  domain: "swfactory.org",
+  origin: "https://swfactory.org",
   tagline: "The software factory, daily — news, papers and hands-on lessons on harness engineering.",
 };
 
