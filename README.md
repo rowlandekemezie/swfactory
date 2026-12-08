@@ -2,7 +2,7 @@
 
 **The software factory, shipped daily.** A news + learning site for engineers building software with agents, and for the discipline around them: *harness engineering*.
 
-- **Feed**: papers (arXiv), releases (GitHub), threads (Hacker News) and posts (engineering blogs), ingested every 30 minutes and ranked by a transparent *factory score*. List, card and **Reels** views (swipe or `j`/`k`, double-tap to save).
+- **Feed**: papers (arXiv), releases (GitHub), threads (Hacker News, Lobsters), posts (Bluesky, 30+ engineering blogs) and the AINews digest, ingested every 30 minutes. **Latest** is newest-first, **Top** ranks by a transparent *factory score*, **Following** shows the sources you follow. Stories, slide carousels, `j`/`k` to move, double-tap to save.
 - **Learn**: 3 tracks × 4 lessons on harness engineering, evals and verification, and building the software factory. Every lesson has interactive widgets (context-budget visualizer, agent-loop stepper, pass@k calculator), plus progress tracking and glossary hover cards.
 - **Lab**: a Monte-Carlo **harness simulator** (tools × context × compaction × verification) and an animated **factory-floor** queueing simulator.
 - **Dev-first**: `⌘K` palette, full keyboard nav (`?`), `curl swfactory.xyz` returns an ANSI front page, open JSON API, Atom feed, `llms.txt` / `llms-full.txt`, every lesson as `.md`.
@@ -16,6 +16,7 @@
 | Data | D1 (SQLite) with an FTS5 full-text index; migrations in `migrations/` |
 | Logic | [Effect](https://effect.website) v4: ingestion with typed errors, timeouts, exponential-backoff retries, bounded concurrency |
 | Client | ~5 KB gz entry module, code-split islands (widgets, sims) loaded on demand; Speculation Rules prerender + cross-document View Transitions; no framework, no webfonts |
+| Analytics | PostHog (EU), loaded when the page is idle and sent through our own origin at `/ph`; no cookies, nothing kept past the tab. Key and region in `src/analytics.ts` |
 
 ## Develop
 
