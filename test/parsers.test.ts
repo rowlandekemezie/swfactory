@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { classify, factoryScore, isRelevant } from "../src/domain/classify.ts";
 import { refine } from "../src/ingest/pipeline.ts";
-import { arxivId, canonicalUrl, parseArxiv, parseFeed, parseGithubReleases, parseHn, releaseSummary, releaseTitle } from "../src/ingest/sources.ts";
+import { arxivId, canonicalUrl, parseAinews, parseArxiv, parseBluesky, parseFeed, parseGithubReleases, parseHn, releaseSummary, releaseTitle } from "../src/ingest/sources.ts";
+import { whoOf } from "../src/render/people.ts";
 import { decodeEntities, stripHtml } from "../src/ingest/xml.ts";
 
 const ARXIV = `<?xml version="1.0" encoding="UTF-8"?>
@@ -159,4 +160,69 @@ describe("releaseSummary: changesets", () => {
   test("a release of only credits has no summary", () => {
     expect(releaseSummary(`<ul><li>@alice for #10970.</li><li>@bob for #11520, #11613.</li></ul>`)).toBe("");
   });
+});
+
+describe("Bluesky", () => {
+  const now = Date.parse("2026-12-08T12:00:00Z");
+  const post = (over: Record<string, unknown> = {}, record: Record<string, unknown> = {}) => ({
+    uri: "at://did:plc:abc123/app.bsky.feed.post/3lxyzrkey",
+    author: { handle: "dev.example.com", displayName: "Dana Dev" },
+    record: { text: "Our coding agents now open every pull request in the software factory; humans review the specs.", createdAt: "2026-12-07T09:00:00Z", langs: ["en"], ...record },
+    likeCount: 42,
+    replyCount: 7,
+    ...over,
+  });
+  const body = (...posts: unknown[]) => JSON.stringify({ posts });
+
+  test("a post becomes a discussion that links to the thread", () => {
+    const [r] = parseBluesky(body(post()), now);
+    expect(r!.id).toStartWith("bsky:");
+    expect(r!.kind).toBe("discussion");
+    expect(r!.source).toBe("Bluesky");
+    expect(r!.author).toBe("Dana Dev");
+    expect(r!.url).toBe("https://bsky.app/profile/dev.example.com/post/3lxyzrkey");
+    expect(r!.discussUrl).toBe(r!.url);
+    expect(r!.points).toBe(42);
+    expect(r!.comments).toBe(7);
+  });
+
+  test("a shared link becomes the story's link and its card the summary", () => {
+    const [r] = parseBluesky(body(post({ embed: { $type: "app.bsky.embed.external#view", external: { uri: "https://blog.example.com/factory?utm_source=bsky", title: "The factory", description: "How we ship" } } })), now);
+    expect(r!.url).toBe("https://blog.example.com/factory");
+    expect(r!.summary).toBe("The factory. How we ship");
+    expect(r!.discussUrl).toBe("https://bsky.app/profile/dev.example.com/post/3lxyzrkey");
+  });
+
+  test("a link in the text is used when there is no card", () => {
+    const [r] = parseBluesky(body(post({}, { facets: [{ features: [{ $type: "app.bsky.richtext.facet#link", uri: "https://arxiv.org/abs/2512.01234" }] }] })), now);
+    expect(r!.url).toBe("https://arxiv.org/abs/2512.01234");
+  });
+
+  test("skips replies, stale, unpopular, short and non-English posts", () => {
+    const out = parseBluesky(
+      body(
+        post({}, { reply: { parent: {} } }),
+        post({}, { createdAt: "2026-10-01T00:00:00Z" }),
+        post({ likeCount: 2 }),
+        post({}, { text: "claude code!" }),
+        post({}, { langs: ["ja"] }),
+      ),
+      now,
+    );
+    expect(out).toHaveLength(0);
+  });
+
+  test("the person who posted is the author, not the linked site", () => {
+    const [r] = parseBluesky(body(post({ embed: { external: { uri: "https://github.com/acme/tool", title: "acme/tool" } } })), now);
+    const w = whoOf({ ...refine([r!])[0]!, image: null, dead: false, slides: null });
+    expect(w.name).toBe("Dana Dev");
+    expect(w.handle).toBe("@dev.example.com");
+    expect(w.via).toBe("Bluesky");
+  });
+});
+
+describe("AINews", () => {
+  const feed = (title: string) => `<rss><channel><item><title>${title}</title><link>https://news.smol.ai/issues/26-12-07</link><description>Coding agents and Claude Code dominated AI Twitter.</description><pubDate>Mon, 07 Dec 2026 08:00:00 GMT</pubDate></item></channel></rss>`;
+  test("drops the prefix", () => expect(parseAinews(feed("[AINews] Harness engineering goes mainstream"))[0]!.title).toBe("Harness engineering goes mainstream"));
+  test("skips quiet days", () => expect(parseAinews(feed("not much happened today"))).toHaveLength(0));
 });

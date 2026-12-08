@@ -163,6 +163,8 @@ export const post = (i: Ranked, o: { now?: number; eager?: boolean; detail?: boo
   const now = o.now ?? Date.now();
   const c = i.slides;
   const text = c ? c.caption : i.summary;
+  // A social post's headline is someone talking, so it reads as body text, not a title.
+  const say = i.source === "Bluesky";
   return html`<article class="post${o.detail ? " detail" : ""}${c ? " has-car" : ""}" data-id="${i.id}" data-url="${i.url}" data-href="${itemHref(i.id)}" data-title="${i.title}">
   <a class="post-av" href="${srcHref(w.key)}" tabindex="-1" aria-hidden="true">${avatar(w, 40)}</a>
   <div class="post-b">
@@ -172,7 +174,7 @@ export const post = (i: Ranked, o: { now?: number; eager?: boolean; detail?: boo
       <a class="when" href="${itemHref(i.id)}"><time datetime="${iso(i.publishedAt)}" title="${new Date(i.publishedAt).toUTCString()}">${o.detail ? longDate(i.publishedAt) : ago(i.publishedAt, now)}</time></a>
       <span class="kind-chip k-${i.kind}">${kindName(i.kind)}${w.via ? html` · via ${w.via}` : ""}</span>
     </header>
-    ${o.detail ? html`<h1 class="post-t">${Q(i.title)}</h1>` : html`<h2 class="post-t"><a href="${itemHref(i.id)}">${Q(i.title)}</a></h2>`}
+    ${o.detail ? html`<h1 class="post-t${say ? " say" : ""}">${Q(i.title)}</h1>` : html`<h2 class="post-t${say ? " say" : ""}"><a href="${itemHref(i.id)}">${Q(i.title)}</a></h2>`}
     ${text ? html`<p class="post-x">${Q(text)}${c ? html`<span class="ai" title="Written by AI from the ${c.from}, checked against it">${I("sparkle", 12)}AI</span>` : ""}</p>` : ""}
     ${media(i, w, o)}
     ${i.tags.length ? html`<p class="post-tags">${i.tags.slice(0, 3).map((t) => html`<a href="/?tag=${t}">#${t}</a>`)}</p>` : ""}
@@ -289,7 +291,8 @@ export const sideRight = (d: SideData) => html`<aside class="side-r" aria-label=
 </aside>`;
 
 // ── timeline ─────────────────────────────────────────────────────────────
-export type Tab = "for-you" | "latest" | "following";
+/** Latest (the default) is newest first; Top is the factory ranking; Following is newest first from followed sources. */
+export type Tab = "latest" | "top" | "following";
 export interface TimelineQ {
   tab: Tab;
   kind?: Kind | undefined;
@@ -308,7 +311,7 @@ export interface TimelineData {
 export const tlHref = (q: TimelineQ, patch: Partial<TimelineQ> = {}) => {
   const n = { ...q, ...patch };
   const p = new URLSearchParams();
-  if (n.tab === "latest") p.set("sort", "new");
+  if (n.tab === "top") p.set("sort", "top");
   if (n.tab === "following") p.set("following", "1");
   for (const s of n.src) p.append("src", s);
   if (n.kind) p.set("kind", n.kind);
@@ -328,8 +331,8 @@ export const timeline = (d: TimelineData) => {
     : html`<div class="tl-head">
       <h1 class="vh">Home</h1>
       <nav class="tl-tabs" aria-label="Timeline">
-        <a href="${tlHref(base, { tab: "for-you", src: [] })}"${cur(q.tab === "for-you")}><span>For you</span></a>
         <a href="${tlHref(base, { tab: "latest", src: [] })}"${cur(q.tab === "latest")}><span>Latest</span></a>
+        <a href="${tlHref(base, { tab: "top", src: [] })}"${cur(q.tab === "top")}><span>Top</span></a>
         <a href="${tlHref(base, { tab: "following" })}" data-following-tab${cur(q.tab === "following")}><span>Following</span></a>
       </nav>
     </div>`;
@@ -351,7 +354,7 @@ export const timeline = (d: TimelineData) => {
     ${head}
     ${d.profile ? "" : html`${storiesTray(d.stories, now)}${chips}`}
     <div class="posts" data-feed>${d.items.length ? d.items.map((i, n) => post(i, { now, eager: n < 2 })) : empty}</div>
-    ${d.items.length >= 60 ? html`<p class="tl-end">That's the top 60. <a href="/search">Search</a> for older stories.</p>` : ""}
+    ${d.items.length >= 60 ? html`<p class="tl-end">That's the ${q.tab === "top" ? "top" : "latest"} 60. <a href="/search">Search</a> for older stories.</p>` : ""}
   </div>
   ${sideRight(d.side)}
 </div>`;

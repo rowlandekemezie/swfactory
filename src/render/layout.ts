@@ -12,14 +12,13 @@ export const SITE = {
 const NAV: ReadonlyArray<readonly [string, string, IconName]> = [
   ["/", "Home", "home"],
   ["/explore", "Explore", "compass"],
-  ["/reels", "Reels", "reels"],
   ["/learn", "Learn", "book"],
   ["/lab", "Lab", "flask"],
   ["/glossary", "Glossary", "hash"],
   ["/saved", "Saved", "bookmark"],
 ];
 /** Phones get five tabs; the rest stay one tap away in the palette. */
-const MOBILE = new Set(["/", "/explore", "/reels", "/learn", "/saved"]);
+const MOBILE = new Set(["/", "/explore", "/learn", "/lab", "/saved"]);
 
 export const LOGO = raw(MARK);
 
@@ -104,7 +103,7 @@ ${o.jsonLd ? raw(`<script type="application/ld+json">${JSON.stringify(o.jsonLd).
   <button class="icon-btn" type="button" data-palette aria-label="Search">${raw(icon("search", 19))}</button>
   <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">${raw(icon("theme", 19))}</button>
 </header>
-<main id="main">${o.body}${o.bodyClass?.includes("reels") || o.bodyClass?.includes("social") ? "" : footer()}</main>
+<main id="main">${o.body}${o.bodyClass?.includes("social") ? "" : footer()}</main>
 </div>
 <nav class="mnav" aria-label="Mobile">${NAV.filter(([h]) => MOBILE.has(h)).map(([h, l, g]) => html`<a href="${h}"${raw(current(h) ? ' aria-current="page"' : "")}>${raw(icon(g, 22))}<span>${l}</span></a>`)}</nav>
 <div class="hovercard" role="tooltip" hidden></div>

@@ -25,6 +25,23 @@ export const SOURCE_LOGIN: Record<string, string> = {
   "Geoffrey Huntley": "ghuntley",
   "Kent Beck": "KentBeck",
   "Addy Osmani": "addyosmani",
+  Bluesky: "bluesky-social",
+  "Peter Steinberger": "steipete",
+  "Jesse Vincent": "obra",
+  "Steve Yegge": "steveyegge",
+  "Harper Reed": "harperreed",
+  "Thorsten Ball": "mrnugget",
+  "Andrej Karpathy": "karpathy",
+  "Eugene Yan": "eugeneyan",
+  "Will Larson": "lethain",
+  "David Crawshaw": "crawshaw",
+  Interconnects: "natolambert",
+  LangChain: "langchain-ai",
+  "Answer.AI": "AnswerDotAI",
+  "Fly.io": "superfly",
+  Sourcegraph: "sourcegraph",
+  antirez: "antirez",
+  "Max Woolf": "minimaxir",
 };
 
 const DOMAIN_LOGIN: Record<string, string> = {
@@ -67,6 +84,22 @@ const DOMAIN_LOGIN: Record<string, string> = {
   "datadoghq.com": "DataDog",
   "jetbrains.com": "JetBrains",
   "effect.website": "Effect-TS",
+  "steipete.me": "steipete",
+  "blog.fsck.com": "obra",
+  "harper.blog": "harperreed",
+  "thorstenball.com": "mrnugget",
+  "karpathy.bearblog.dev": "karpathy",
+  "karpathy.ai": "karpathy",
+  "eugeneyan.com": "eugeneyan",
+  "lethain.com": "lethain",
+  "crawshaw.io": "crawshaw",
+  "interconnects.ai": "natolambert",
+  "blog.langchain.com": "langchain-ai",
+  "answer.ai": "AnswerDotAI",
+  "ampcode.com": "sourcegraph",
+  "antirez.com": "antirez",
+  "minimaxir.com": "minimaxir",
+  "bsky.app": "bluesky-social",
 };
 
 export const domainOf = (u: string) => {
@@ -136,6 +169,9 @@ const hueOf = (s: string) => {
   return h % 360;
 };
 
+/** bsky.app/profile/<handle>/post/<rkey> → handle. */
+export const bskyHandle = (u: string) => /^https:\/\/bsky\.app\/profile\/([^/]+)\//.exec(u)?.[1] ?? null;
+
 const human = (a: string | null | undefined) => (a && !/(\[bot\]|-bot)$/i.test(a) ? a : null);
 
 export const whoOf = (i: Item): Who => {
@@ -158,6 +194,12 @@ export const whoOf = (i: Item): Who => {
       via: null,
     };
   }
+  if (i.source === "Bluesky") {
+    // The person who posted, not the site they linked to.
+    const handle = bskyHandle(i.discussUrl ?? i.url);
+    const name = human(i.author) ?? handle ?? "Bluesky";
+    return { key: i.source, name, handle: handle ? `@${handle}` : "bsky.app", login: null, initials: initials(name), hue: hueOf(handle ?? name), square: false, via: "Bluesky" };
+  }
   if (i.kind === "discussion") {
     const owner = githubOwner(i.url);
     const repo = owner && d === "github.com" ? new URL(i.url).pathname.split("/").slice(1, 3).join("/") : null;
@@ -175,6 +217,6 @@ export const whoOfSource = (source: string, sample: Item | { url: string; kind: 
     return { key: source, name: repo, handle: `github.com/${owner}`, login: owner, initials: initials(repo), hue: hueOf(owner), square: false, via: null };
   }
   const d = domainOf(sample.url);
-  const handle = source === "arXiv" ? "arxiv.org" : source === "Hacker News" ? "news.ycombinator.com" : source === "Lobsters" ? "lobste.rs" : d;
+  const handle = source === "arXiv" ? "arxiv.org" : source === "Hacker News" ? "news.ycombinator.com" : source === "Lobsters" ? "lobste.rs" : source === "Bluesky" ? "bsky.app" : d;
   return { key: source, name: source, handle, login: SOURCE_LOGIN[source] ?? loginForDomain(d), initials: initials(source), hue: hueOf(source), square: source === "arXiv", via: null };
 };

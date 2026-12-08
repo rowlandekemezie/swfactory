@@ -110,11 +110,87 @@ export const parseHn = (body: string): Raw[] => {
   });
 };
 
-const HN_QUERIES = ["coding agent", "agent harness", "claude code", "codex cli", "software factory", "SWE-bench", "MCP server", "agentic coding", "context engineering"];
-export const hn: Source[] = HN_QUERIES.map((q) => ({
+/** Phrase searches; rare phrases get a lower points bar so small threads still surface. Broad ones need a big thread. */
+export const HN_QUERIES: ReadonlyArray<[query: string, minPoints: number]> = [
+  ["coding agent", 15],
+  ["agent harness", 15],
+  ["claude code", 15],
+  ["codex cli", 15],
+  ["software factory", 5],
+  ["harness engineering", 5],
+  ["dark factory", 5],
+  ["SWE-bench", 15],
+  ["MCP server", 15],
+  ["agentic coding", 10],
+  ["agentic engineering", 5],
+  ["context engineering", 10],
+  ["vibe coding", 25],
+  ["subagents", 10],
+  ["AI coding", 60],
+];
+export const hn: Source[] = HN_QUERIES.map(([q, min]) => ({
   name: `HN: ${q}`,
-  url: `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(`"${q}"`)}&tags=story&numericFilters=points%3E15&hitsPerPage=25`,
+  url: `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(`"${q}"`)}&tags=story&numericFilters=points%3E${min}&hitsPerPage=25`,
   parse: parseHn,
+}));
+
+// ── Bluesky (public AppView search): the conversation, post by post ──────
+interface BskyPost {
+  uri: string;
+  author: { handle: string; displayName?: string };
+  record: { text?: string; createdAt?: string; reply?: unknown; langs?: string[]; facets?: Array<{ features?: Array<{ $type?: string; uri?: string }> }> };
+  embed?: { $type?: string; external?: { uri?: string; title?: string; description?: string }; media?: { external?: { uri?: string; title?: string; description?: string } } };
+  likeCount?: number;
+  replyCount?: number;
+  repostCount?: number;
+}
+
+/** Posts older than this are someone else's news by now. */
+const BSKY_MAX_AGE = 21 * 864e5;
+const BSKY_MIN_LIKES = 8;
+
+export const bskyPostUrl = (uri: string, handle: string) => {
+  const rkey = uri.split("/").pop() ?? "";
+  return `https://bsky.app/profile/${handle}/post/${rkey}`;
+};
+
+export const parseBluesky = (body: string, now = Date.now()): Raw[] => {
+  const data = JSON.parse(body) as { posts?: BskyPost[] };
+  return (data.posts ?? []).flatMap((p) => {
+    const text = (p.record.text ?? "").replace(/\s+/g, " ").trim();
+    const at = Date.parse(p.record.createdAt ?? "");
+    // Top-level posts with something to say, liked by more than a handful of people.
+    if (p.record.reply || text.length < 40 || !at || now - at > BSKY_MAX_AGE || (p.likeCount ?? 0) < BSKY_MIN_LIKES) return [];
+    if (p.record.langs?.length && !p.record.langs.some((l) => l.startsWith("en"))) return [];
+    const ext = p.embed?.external ?? p.embed?.media?.external;
+    const facetLink = p.record.facets?.flatMap((f) => f.features ?? []).find((f) => f.$type === "app.bsky.richtext.facet#link")?.uri;
+    const link = ext?.uri ?? facetLink;
+    const post = bskyPostUrl(p.uri, p.author.handle);
+    const ax = link ? arxivId(link) : null;
+    return [
+      {
+        id: `bsky:${fnv1a(p.uri)}`,
+        kind: "discussion" as const,
+        // The post is the headline; the link it shares (if any) is the context.
+        title: truncate(text, 300),
+        url: ax ? `https://arxiv.org/abs/${ax}` : link && /^https?:\/\//.test(link) ? cleanUrl(link) : post,
+        source: "Bluesky",
+        author: p.author.displayName?.trim() || p.author.handle,
+        summary: ext?.title ? truncate([ext.title, ext.description].filter(Boolean).join(". "), 400) : "",
+        publishedAt: at,
+        points: p.likeCount ?? 0,
+        comments: p.replyCount ?? 0,
+        discussUrl: post,
+      },
+    ];
+  });
+};
+
+export const BSKY_QUERIES = ["software factory", "harness engineering", "claude code", "coding agents", "agentic coding", "context engineering"];
+export const bluesky: Source[] = BSKY_QUERIES.map((q) => ({
+  name: `Bluesky: ${q}`,
+  url: `https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=${encodeURIComponent(`"${q}"`)}&sort=top&lang=en&limit=50`,
+  parse: (body: string) => parseBluesky(body),
 }));
 
 // ── GitHub releases (Atom) ───────────────────────────────────────────────
@@ -265,8 +341,39 @@ export const BLOGS: ReadonlyArray<[name: string, url: string]> = [
   ["Geoffrey Huntley", "https://ghuntley.com/rss/"],
   ["Kent Beck", "https://tidyfirst.substack.com/feed"],
   ["Addy Osmani", "https://addyo.substack.com/feed"],
+  // Anthropic publishes no feed; this one is generated hourly from its engineering page.
+  ["Anthropic", "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_engineering.xml"],
+  ["Pragmatic Engineer", "https://newsletter.pragmaticengineer.com/feed"],
+  ["Peter Steinberger", "https://steipete.me/rss.xml"],
+  ["Jesse Vincent", "https://blog.fsck.com/atom.xml"],
+  ["Steve Yegge", "https://steve-yegge.medium.com/feed"],
+  ["Harper Reed", "https://harper.blog/index.xml"],
+  ["Thorsten Ball", "https://registerspill.thorstenball.com/feed"],
+  ["Andrej Karpathy", "https://karpathy.bearblog.dev/feed/"],
+  ["Eugene Yan", "https://eugeneyan.com/rss/"],
+  ["Drew Breunig", "https://www.dbreunig.com/feed.xml"],
+  ["Sean Goedecke", "https://www.seangoedecke.com/rss.xml"],
+  ["Will Larson", "https://lethain.com/feeds.xml"],
+  ["David Crawshaw", "https://crawshaw.io/atom.xml"],
+  ["Ethan Mollick", "https://www.oneusefulthing.org/feed"],
+  ["Interconnects", "https://www.interconnects.ai/feed"],
+  ["LangChain", "https://blog.langchain.com/rss/"],
+  ["Answer.AI", "https://www.answer.ai/index.xml"],
+  ["Fly.io", "https://fly.io/blog/feed.xml"],
+  ["Sourcegraph", "https://sourcegraph.com/blog/rss.xml"],
+  ["Every", "https://every.to/chain-of-thought/feed.xml"],
+  ["antirez", "https://antirez.com/rss"],
+  ["Max Woolf", "https://minimaxir.com/index.xml"],
+  // AINews: a daily digest of what AI Twitter, Reddit and Discord talked about.
+  ["AINews", "https://news.smol.ai/rss.xml"],
 ];
-export const blogs: Source[] = BLOGS.map(([name, url]) => ({ name, url, parse: parseFeed(name) }));
+/** AINews titles carry a "[AINews]" prefix, and quiet days are titled "not much happened today". */
+export const parseAinews = (xml: string): Raw[] =>
+  parseFeed("AINews")(xml).flatMap((r) => {
+    const title = r.title.replace(/^\[AINews\]\s*/i, "").trim();
+    return /^not much happened/i.test(title) ? [] : [{ ...r, title }];
+  });
+export const blogs: Source[] = BLOGS.map(([name, url]) => ({ name, url, parse: name === "AINews" ? parseAinews : parseFeed(name) }));
 
 // ── Lobsters (RSS): links the community picked, each with its own discussion ──
 export const parseLobsters = (xml: string): Raw[] =>
@@ -299,6 +406,9 @@ export const parseLobsters = (xml: string): Raw[] =>
       ];
     });
 
-export const lobsters: Source = { name: "Lobsters", url: "https://lobste.rs/t/ai.rss", parse: parseLobsters };
+export const lobsters: Source[] = [
+  { name: "Lobsters", url: "https://lobste.rs/t/ai.rss", parse: parseLobsters },
+  { name: "Lobsters: vibecoding", url: "https://lobste.rs/t/vibecoding.rss", parse: parseLobsters },
+];
 
-export const ALL_SOURCES: Source[] = [arxiv, ...hn, lobsters, ...releases, ...blogs];
+export const ALL_SOURCES: Source[] = [arxiv, ...hn, ...bluesky, ...lobsters, ...releases, ...blogs];

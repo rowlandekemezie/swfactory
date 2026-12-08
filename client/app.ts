@@ -125,7 +125,6 @@ const loadIndex = async (): Promise<Cmd[]> => {
   if (index) return index;
   const base: Cmd[] = [
     ["feed", "Feed", "/"],
-    ["reels", "Reels", "/reels"],
     ["book", "Learn", "/learn"],
     ["step", "Harness simulator", "/lab/harness"],
     ["status", "Factory floor simulator", "/lab/factory"],
@@ -260,7 +259,7 @@ const openHelp = () => {
     const mod = /Mac|iP(hone|ad|od)/.test(navigator.platform) ? "⌘" : "Ctrl";
     const groups: Array<[string, Array<[string, string]>]> = [
       ["Anywhere", [[`${mod} K`, "Command palette"], ["/", "Search"], ["t", "Toggle theme"], ["?", "This list"], ["esc", "Close"]]],
-      ["In the feed", [["j k", "Next and previous post"], ["← →", "Flip through a carousel"], ["enter", "Open the post"], ["o", "Open the source"], ["s", "Save or unsave"], ["r", "Reels"]]],
+      ["In the feed", [["j k", "Next and previous post"], ["← →", "Flip through a carousel"], ["enter", "Open the post"], ["o", "Open the source"], ["s", "Save or unsave"]]],
       ["Go to", [["g h", "Home"], ["g e", "Explore"], ["g l", "Learn"], ["g x", "Lab"], ["g g", "Glossary"], ["g s", "Saved"]]],
     ];
     const keys = (k: string) => k.split(" ").map((x) => `<kbd>${x}</kbd>`).join("");
@@ -275,13 +274,13 @@ const openHelp = () => {
 
 // ── feed keyboard navigation ──────────────────────────────────────────────
 let cur = -1;
-const rows = () => $$(".row, .reel, .post:not(.detail)");
+const rows = () => $$(".row, .post:not(.detail)");
 const select = (i: number) => {
   const r = rows();
   if (!r.length) return;
   cur = Math.max(0, Math.min(r.length - 1, i));
-  r.forEach((el, n) => el.classList.toggle("sel", n === cur && !el.classList.contains("reel")));
-  r[cur]!.scrollIntoView({ block: document.body.classList.contains("reels-body") ? "start" : "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  r.forEach((el, n) => el.classList.toggle("sel", n === cur));
+  r[cur]!.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 };
 const currentRow = () => rows()[cur] ?? null;
 
@@ -297,7 +296,7 @@ const onKey = (e: KeyboardEvent) => {
   const now = Date.now();
   if (now - gPending < 800) {
     gPending = 0;
-    const dest = { h: "/", e: "/explore", l: "/learn", g: "/glossary", x: "/lab", s: "/saved", r: "/reels" }[e.key];
+    const dest = { h: "/", e: "/explore", l: "/learn", g: "/glossary", x: "/lab", s: "/saved" }[e.key];
     if (dest) location.href = dest;
     return;
   }
@@ -314,19 +313,14 @@ const onKey = (e: KeyboardEvent) => {
       openHelp();
       break;
     case "j":
-    case "ArrowDown":
-      if (!rows().length || (e.key === "ArrowDown" && !document.body.classList.contains("reels-body"))) return;
+      if (!rows().length) return;
       e.preventDefault();
       select(cur + 1);
       break;
     case "k":
-    case "ArrowUp":
-      if (!rows().length || (e.key === "ArrowUp" && !document.body.classList.contains("reels-body"))) return;
+      if (!rows().length) return;
       e.preventDefault();
       select(cur - 1);
-      break;
-    case " ":
-      if (document.body.classList.contains("reels-body")) (e.preventDefault(), select(cur + (e.shiftKey ? -1 : 1)));
       break;
     case "ArrowLeft":
     case "ArrowRight": {
@@ -346,17 +340,11 @@ const onKey = (e: KeyboardEvent) => {
     case "x":
       row?.classList.toggle("open");
       break;
-    case "r":
-      if (!document.body.classList.contains("reels-body")) location.href = "/reels" + location.search;
-      break;
     case "t":
       toggleTheme();
       break;
     case "g":
       gPending = now;
-      break;
-    case "Escape":
-      if (document.body.classList.contains("reels-body")) location.href = "/";
       break;
   }
 };
@@ -467,47 +455,6 @@ const savedPage = () => {
   addEventListener("storage", render);
 };
 
-// ── reels ─────────────────────────────────────────────────────────────────
-const reels = () => {
-  const root = $("[data-reels]");
-  if (!root) return;
-  const cards = $$(".reel", root);
-  const dots = $$(".reel-count i");
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const en of entries)
-        if (en.isIntersecting) {
-          cur = cards.indexOf(en.target as HTMLElement);
-          dots.forEach((d, i) => d.classList.toggle("on", i === cur % Math.max(1, dots.length)));
-          history.replaceState(null, "", `#${cur + 1}`);
-        }
-    },
-    { root, threshold: 0.6 },
-  );
-  cards.forEach((c) => io.observe(c));
-  const start = Number(location.hash.slice(1)) - 1;
-  if (start > 0) cards[start]?.scrollIntoView();
-  else cur = 0;
-  root.focus({ preventScroll: true });
-  // double-tap / double-click to save (with a burst)
-  let lastTap = 0;
-  root.addEventListener("pointerup", (e) => {
-    const card = (e.target as Element).closest<HTMLElement>(".reel");
-    if (!card || (e.target as Element).closest("a, button")) return;
-    const now = Date.now();
-    if (now - lastTap < 320) {
-      if (!saves()[card.dataset.id!]) toggleSave(card.dataset.id!, card);
-      const b = Object.assign(document.createElement("div"), { className: "burst", innerHTML: icon("bookmark", 72) });
-      b.style.left = `${e.clientX}px`;
-      b.style.top = `${e.clientY}px`;
-      b.querySelector("svg")?.setAttribute("fill", "currentColor");
-      document.body.append(b);
-      setTimeout(() => b.remove(), 700);
-      lastTap = 0;
-    } else lastTap = now;
-  });
-};
-
 // ── range inputs: paint the filled part of the track ─────────────────────
 const fillRange = (r: HTMLInputElement) => {
   const min = Number(r.min || 0);
@@ -558,7 +505,6 @@ const boot = () => {
   lessonEnhance();
   glossaryFilter();
   savedPage();
-  reels();
   islands();
   mountSocial({ store, toast, isSaved: (id) => !!saves()[id], toggleSave });
   document.addEventListener("keydown", onKey);

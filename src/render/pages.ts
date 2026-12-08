@@ -73,31 +73,6 @@ export const tagLink = (tag: string, href?: string, current = false) =>
 export const saveButton = (id: string) =>
   html`<button class="save" type="button" data-save="${id}" aria-pressed="false" aria-label="Save" title="Save (s)">${I("bookmark")}</button>`;
 
-// ── reels ────────────────────────────────────────────────────────────────
-export const reels = (items: Ranked[]) => html`<div class="reels" data-reels tabindex="-1">
-  ${items.map(
-    (i, n) => html`<section class="reel${hasPic(i) ? " has-pic" : ""}" data-id="${i.id}" data-url="${i.url}" data-href="${itemHref(i.id)}" data-title="${i.title}" aria-label="${n + 1} of ${items.length}">
-    <div class="reel-card">
-      <article class="reel-body">
-        ${hasPic(i) ? html`<a class="reel-pic ${i.image!.kind}" href="${itemHref(i.id)}" tabindex="-1" aria-hidden="true">${picImg(i, "(max-width: 820px) calc(100vw - 40px), 700px", [480, 960], { eager: n < 2 })}</a>` : ""}
-        <div class="reel-kind">${I(KIND_ICON[i.kind], 15)}<b>${kindName(i.kind)}</b><span class="src">${mark(i)}${sourceOf(i)} · ${ago(i.publishedAt)} ago</span></div>
-        <h2><a href="${itemHref(i.id)}">${Q(i.title)}</a></h2>
-        <p class="sum">${Q(i.summary || "No abstract yet. Open the source to read more.")}</p>
-        <div class="foot">${i.tags.length ? html`<span class="tags">${i.tags.slice(0, 4).map((t) => tagLink(t, `/reels?tag=${t}`))}</span>` : ""}${human(i.author) ? html`<span>${human(i.author)}</span>` : ""}</div>
-      </article>
-      <div class="reel-rail">
-        <div><button type="button" data-save="${i.id}" aria-pressed="false" aria-label="Save">${I("bookmark", 19)}</button><small>Save</small></div>
-        <div><a href="${i.url}" target="_blank" rel="noopener" aria-label="Open source">${I("external", 19)}</a><small>Open</small></div>
-        <div><button type="button" data-share="${itemHref(i.id)}" aria-label="Copy link">${I("link", 19)}</button><small>Share</small></div>
-        ${i.discussUrl ? html`<div><a href="${i.discussUrl}" target="_blank" rel="noopener" aria-label="Discussion">${I("thread", 19)}</a><small>${i.comments ?? ""}</small></div>` : ""}
-      </div>
-    </div>
-  </section>`,
-  )}
-</div>
-<div class="reel-count" aria-hidden="true">${items.slice(0, 24).map((_, n) => html`<i class="${n === 0 ? "on" : ""}"></i>`)}</div>
-<div class="reel-hint"><kbd>j</kbd><kbd>k</kbd> Move<span class="sep"></span><kbd>s</kbd> Save<span class="sep"></span><kbd>o</kbd> Open<span class="sep touch"></span><span class="touch">Double-tap to save</span><span class="sep"></span><kbd>esc</kbd> Exit</div>`;
-
 // ── item ─────────────────────────────────────────────────────────────────
 export const bibtex = (i: Item) => {
   const id = i.id.replace(/^arxiv:/, "");
@@ -308,6 +283,9 @@ export const aboutPage = () => html`<div class="wrap" style="max-width:860px">
       <li><strong>Alchemy</strong> declares the infrastructure (Worker, D1, cron, assets, domain) in the same TypeScript program as the code that uses it.</li>
       <li>Speculation Rules prerender the page you're about to open, and cross-document View Transitions animate between them. No framework. One 28 KB display font, preloaded.</li>
     </ul>
+    <h2 id="sources">Where the stories come from</h2>
+    <p>Searches on arXiv, Hacker News, Lobsters and Bluesky's public search; GitHub releases of the main agent tools; and nearly forty engineering blogs and newsletters. Every source and its last run is on the <a href="/status">status page</a>. The home timeline shows the newest stories first; Top ranks them by relevance, engagement and age.</p>
+    <p>X (Twitter) is not read. Its API is paid and scraping it breaks its terms. Much of what is shared there links to the same blogs, papers and releases, so those stories arrive here anyway.</p>
     <h2 id="api">API</h2>
     <p>Every endpoint is a plain <code>GET</code>: open, cache-friendly, no key needed.</p>
   </div>

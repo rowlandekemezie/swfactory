@@ -83,19 +83,20 @@ export const route = (req: Request, items: Items) =>
     // ── timeline ──
     if (path === "/") {
       const src = sp.getAll("src").filter(Boolean).slice(0, 40);
-      const tab: S.Tab = sp.get("following") ? "following" : sp.get("sort") === "new" ? "latest" : "for-you";
+      // Newest first unless the reader asks for the ranking (?sort=top). ?sort=new is the old Latest link.
+      const tab: S.Tab = sp.get("following") ? "following" : sp.get("sort") === "top" ? "top" : "latest";
       const q: S.TimelineQ = { tab, kind: parseKind(sp.get("kind")), tag: parseTag(sp.get("tag")), src };
       const profileOf = tab !== "following" && src.length === 1 ? src[0]! : null;
-      const list = tab === "following" && !src.length ? [] : yield* items.feed({ kind: q.kind, tag: q.tag, sources: src, sort: tab === "for-you" && !profileOf ? "hot" : "new", limit: 60 });
+      const list = tab === "following" && !src.length ? [] : yield* items.feed({ kind: q.kind, tag: q.tag, sources: src, sort: tab === "top" && !profileOf ? "hot" : "new", limit: 60 });
       if (isTerminal(req)) return respond(req, T.terminalHome(list), H_TEXT);
       const sd = yield* side;
-      const plain = tab === "for-you" && !q.kind && !q.tag && !src.length;
+      const plain = tab !== "following" && !q.kind && !q.tag && !src.length;
       const stories = plain ? S.storyGroups(yield* items.recent(48)) : [];
       const profile = profileOf && list[0] ? { who: whoOfSource(profileOf, list[0]), n: list.length } : undefined;
       return html(profile ? profile.who.name : "swfactory", S.timeline({ items: list, q, side: sd, stories, profile }), {
         ...social,
         noindex: !!src.length && !profile,
-        jsonLd: plain ? { "@context": "https://schema.org", "@type": "WebSite", name: "swfactory", url: "https://swfactory.xyz", potentialAction: { "@type": "SearchAction", target: "https://swfactory.xyz/search?q={q}", "query-input": "required name=q" } } : undefined,
+        jsonLd: plain && tab === "latest" ? { "@context": "https://schema.org", "@type": "WebSite", name: "swfactory", url: "https://swfactory.xyz", potentialAction: { "@type": "SearchAction", target: "https://swfactory.xyz/search?q={q}", "query-input": "required name=q" } } : undefined,
       });
     }
     if (path === "/explore") {
@@ -103,14 +104,8 @@ export const route = (req: Request, items: Items) =>
       const list = yield* items.feed({ tag, limit: 60 });
       return html(tag ? `Explore #${tag}` : "Explore", S.explore(list, tag, yield* side), { ...social, description: "The software factory at a glance: carousels, paper figures and previews." });
     }
-    if (path === "/reels") {
-      const feed = yield* items.feed({ tag: parseTag(sp.get("tag")), kind: parseKind(sp.get("kind")), limit: 60 });
-      // ?start=<id> opens the stories at that item (from the figures shelf or a shared link).
-      const startId = sp.get("start");
-      const first = startId ? (feed.find((i) => i.id === startId) ?? (yield* items.get(startId))) : null;
-      const list = first ? [first, ...feed.filter((i) => i.id !== first.id)] : feed;
-      return html("Reels", P.reels(list), { bodyClass: "reels-body", htmlClass: "reels-page", description: "Swipe through the software factory: papers, releases and threads, one card at a time." });
-    }
+    // Reels became the stories viewer and the carousels; keep old links working.
+    if (path === "/reels") return Response.redirect(`${url.origin}/${url.search}`, 301);
     if (path.startsWith("/i/")) {
       const id = decodeURIComponent(path.slice(3));
       const item = yield* items.get(id);
