@@ -63,7 +63,7 @@ bun run typecheck
 ## Deploy your own
 
 1. Point `src/site.ts` at your domain and repository, and set your own PostHog key in `src/analytics.ts`, or set it to `""` to turn analytics off.
-2. Sign in to Cloudflare in the browser when the first deploy asks (`bunx alchemy profile edit` changes it later). In CI, export `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` instead. The token needs at least Workers Scripts:Edit, D1:Edit, Account Settings:Read and Secrets Store:Read (Alchemy's state store keeps its credentials there). For a custom domain it also needs Zone:Read and Workers Routes:Edit on that zone.
+2. Sign in to Cloudflare in the browser when the first deploy asks (`bunx alchemy profile edit` changes it later). In CI, export `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` instead. The token needs at least Workers Scripts:Edit, D1:Edit, Account Settings:Read and Secrets Store:Edit (Alchemy's state store keeps its credentials there and reads them through a preview Worker; Read alone is not enough). For a custom domain it also needs Zone:Read and Workers Routes:Edit on that zone.
 3. Deploy:
 
 ```bash
