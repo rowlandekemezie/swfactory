@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Nothing here writes to the repository; the deploy uses the Cloudflare token.
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: false
