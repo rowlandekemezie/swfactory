@@ -90,6 +90,15 @@ describe("makeCarousel", () => {
 
   test("retries later when the model call fails, gives up when the reply is bad", async () => {
     expect((await offline(makeCarousel(paper, () => Effect.fail(new Error("503"))))).tag).toBe("retry");
-    expect(await offline(makeCarousel(paper, () => Effect.succeed({ model: "@cf/x/m", output: { response: { ...good, hook: "no" } } })))).toEqual({ tag: "none", why: "hook-length 2 (m)" });
+    expect(await offline(makeCarousel(paper, () => Effect.succeed({ model: "@cf/x/m", output: { response: { ...good, hook: "no" } } })))).toEqual({ tag: "none", why: "hook-length 2 after repair (m)" });
+  });
+
+  test("sends a failed draft back once with the reason, and keeps the repaired one", async () => {
+    const seen: unknown[][] = [];
+    const replies = [{ ...good, steps: ["a step that is fine", "another fine step", "a third", "a fourth", "a fifth"] }, good];
+    const out = await offline(makeCarousel(paper, (messages) => (seen.push(messages), Effect.succeed({ model: "@cf/x/m", output: { response: replies[seen.length - 1] } }))));
+    expect(out.tag === "made" && out.note).toBe("repaired once");
+    expect(seen.length).toBe(2);
+    expect(String((seen[1]!.at(-1) as { content: string }).content)).toContain("steps 5");
   });
 });

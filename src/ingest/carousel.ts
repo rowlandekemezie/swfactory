@@ -35,17 +35,21 @@ export interface SourceText {
 export const SCHEMA = {
   type: "object",
   properties: {
-    hook: { type: "string", description: "The cover line: a question a software engineer would ask that this source answers, or its most surprising claim in a few words. Under 90 characters. Not the title." },
-    stat_value: { type: "string", description: "The single most telling number in the source, copied exactly as written (e.g. 41%, 3.2x, 12,000). Empty string if the source states none." },
-    stat_label: { type: "string", description: "What that number measures, at most 8 words. Empty string if there is no number." },
-    problem: { type: "string", description: "The problem or question the work addresses. One or two sentences, at most 220 characters." },
-    steps: { type: "array", items: { type: "string" }, description: "How it works, as exactly 3 short steps in order, each at most 110 characters." },
-    result: { type: "string", description: "What they found, built or shipped. One or two sentences, at most 220 characters." },
-    why: { type: "string", description: "Why it matters to engineers building with coding agents. One or two sentences, at most 220 characters." },
-    caption: { type: "string", description: "A one or two sentence summary for a social post, at most 200 characters, no hashtags." },
+    hook: { type: "string", maxLength: 100, description: "The cover line: a question a software engineer would ask that this source answers, or its most surprising claim in a few words. Under 90 characters. Not the title." },
+    stat_value: { type: "string", maxLength: 16, description: "The single most telling number in the source, copied exactly as written (e.g. 41%, 3.2x, 12,000). Empty string if the source states none." },
+    stat_label: { type: "string", maxLength: 60, description: "What that number measures, at most 8 words. Empty string if there is no number." },
+    problem: { type: "string", maxLength: 260, description: "The problem or question the work addresses. One or two sentences, at most 220 characters." },
+    steps: { type: "array", minItems: 3, maxItems: 3, items: { type: "string", maxLength: 140 }, description: "How it works, as exactly 3 short steps in order, each at most 110 characters." },
+    result: { type: "string", maxLength: 260, description: "What they found, built or shipped. One or two sentences, at most 220 characters." },
+    why: { type: "string", maxLength: 260, description: "Why it matters to engineers building with coding agents. One or two sentences, at most 220 characters." },
+    caption: { type: "string", maxLength: 220, description: "A one or two sentence summary for a social post, at most 200 characters, no hashtags." },
   },
   required: ["hook", "stat_value", "stat_label", "problem", "steps", "result", "why", "caption"],
 } as const;
+
+/** Sent back with a draft that failed a check, so the model can fix it once. */
+const repair = (why: string) =>
+  `Your JSON failed a check: ${why}. The rules: hook 12 to 100 characters and not the title; exactly 3 steps of 6 to 140 characters each; problem, result and why 24 to 260 characters; caption 24 to 220 characters; every number must appear in the source; no hype words, exclamation marks, hashtags or emoji. Reply with the corrected JSON only.`;
 
 const SYSTEM = `You write six-slide explainers for software engineers who build with coding agents.
 Rules:
@@ -209,19 +213,31 @@ export const makeCarousel = <R>(i: Pick<Item, "id" | "kind" | "title" | "url" | 
     if (PROMO.test(i.title)) return { tag: "none", why: "promo" } as const;
     const src = yield* sourceText(i);
     if (!src) return { tag: "none", why: "thin-source" } as const;
-    const out = yield* run(prompt(i, src)).pipe(Effect.result);
-    if (out._tag === "Failure") return { tag: "retry", why: `model ${String((out.failure as { message?: string })?.message ?? out.failure).slice(0, 320)}` } as const;
-    const { model, output, note } = out.success;
-    const res = replyBody(output);
-    let parsed: unknown = res;
-    if (typeof res === "string") {
-      try {
-        parsed = JSON.parse(res.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
-      } catch {
-        return { tag: "none", why: `unparseable from ${model}` } as const;
+    // One draft, and one repair if the draft fails a check: the reason goes back with it.
+    let messages = prompt(i, src);
+    const skipped: string[] = [];
+    for (let round = 0; round < 2; round++) {
+      const out = yield* run(messages).pipe(Effect.result);
+      if (out._tag === "Failure") return { tag: "retry", why: `model ${String((out.failure as { message?: string })?.message ?? out.failure).slice(0, 320)}` } as const;
+      const { model, output, note } = out.success;
+      if (note) skipped.push(note);
+      const tag = model.split("/").pop();
+      const res = replyBody(output);
+      let parsed: unknown = res;
+      if (typeof res === "string") {
+        try {
+          parsed = JSON.parse(res.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+        } catch {
+          return { tag: "none", why: `unparseable from ${tag}` } as const;
+        }
       }
+      const v = validate(parsed, src.text, i.title);
+      if (v.ok) {
+        const notes = [...skipped, ...(round ? ["repaired once"] : [])];
+        return { tag: "made", carousel: { ...v.carousel, from: src.from, model, at: Date.now() }, ...(notes.length ? { note: notes.join("; ") } : {}) } as const;
+      }
+      if (round === 1) return { tag: "none", why: `${v.why} after repair (${tag})` } as const;
+      messages = [...messages, { role: "assistant", content: typeof res === "string" ? res : JSON.stringify(parsed) }, { role: "user", content: repair(v.why) }];
     }
-    const v = validate(parsed, src.text, i.title);
-    if (!v.ok) return { tag: "none", why: `${v.why} (${model.split("/").pop()})` } as const;
-    return { tag: "made", carousel: { ...v.carousel, from: src.from, model, at: Date.now() }, ...(note ? { note } : {}) } as const;
+    return { tag: "none", why: "unreachable" } as const;
   });
