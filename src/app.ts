@@ -87,7 +87,7 @@ export const route = (req: Request, items: Items) =>
       const tab: S.Tab = sp.get("following") ? "following" : sp.get("sort") === "top" ? "top" : "latest";
       const q: S.TimelineQ = { tab, kind: parseKind(sp.get("kind")), tag: parseTag(sp.get("tag")), src };
       const profileOf = tab !== "following" && src.length === 1 ? src[0]! : null;
-      const list = tab === "following" && !src.length ? [] : yield* items.feed({ kind: q.kind, tag: q.tag, sources: src, sort: tab === "top" && !profileOf ? "hot" : "new", limit: 60 });
+      const list = tab === "following" && !src.length ? [] : yield* items.feed({ kind: q.kind, tag: q.tag, sources: src, sort: tab === "top" && !profileOf ? "hot" : "new", latestReleaseOnly: !profileOf, limit: 60 });
       if (isTerminal(req)) return respond(req, T.terminalHome(list), H_TEXT);
       const sd = yield* side;
       const plain = tab !== "following" && !q.kind && !q.tag && !src.length;

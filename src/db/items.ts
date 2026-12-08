@@ -89,6 +89,8 @@ export interface FeedQuery {
   limit?: number | undefined;
   /** Only these sources (the Following tab). */
   sources?: string[] | undefined;
+  /** Newest first only: keep each repo's latest release and drop its older ones (the timeline). */
+  latestReleaseOnly?: boolean | undefined;
 }
 
 export const makeItems = (db: QueryDatabaseClient) => {
@@ -100,14 +102,19 @@ export const makeItems = (db: QueryDatabaseClient) => {
       if (q.tag) where.push("EXISTS (SELECT 1 FROM json_each(items.tags) WHERE value = ?)"), binds.push(q.tag);
       if (q.sources?.length) where.push(`source IN (${q.sources.map(() => "?").join(",")})`), binds.push(...q.sources);
       const sql = `SELECT ${COLS} FROM items WHERE ${where.join(" AND ")} ORDER BY published_at DESC LIMIT ?`;
+      const limit = q.limit ?? 60;
+      const oneRelease = q.sort === "new" && !!q.latestReleaseOnly;
       const res = yield* db
         .prepare(sql)
-        .bind(...binds, q.sort === "new" ? (q.limit ?? 60) : 400)
+        .bind(...binds, q.sort === "new" ? (oneRelease ? limit * 2 : limit) : 400)
         .all<Row>();
       const items = res.results.map(toItem);
-      return q.sort === "new"
-        ? items.map((i) => ({ ...i, score: factoryScore(i) }))
-        : rank(items).slice(0, q.limit ?? 60);
+      if (q.sort !== "new") return rank(items).slice(0, limit);
+      const seen = new Set<string>();
+      return items
+        .filter((i) => i.kind !== "release" || !oneRelease || (!seen.has(i.source) && !!seen.add(i.source)))
+        .slice(0, limit)
+        .map((i) => ({ ...i, score: factoryScore(i) }));
     });
 
   const get = (id: string) =>
