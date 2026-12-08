@@ -9,10 +9,13 @@ import { blocks, decodeEntities, text } from "./xml.ts";
  *
  * The checks are the point. The model may only restate the source: every number it
  * writes must appear in the source text, the lengths must fit a slide, and the hook
- * must be a question rather than the title again. A carousel that fails is not shown;
- * the post falls back to its picture or plain text.
+ * must not repeat the title. A carousel that fails is not shown; the post falls back
+ * to its picture or plain text.
  */
-export const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast" as const;
+/** Tried in order: the first writes better slides, the second is the fallback if its call fails. */
+export const MODELS = ["@cf/moonshotai/kimi-k2.5", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"] as const;
+/** Sponsor mail, job posts and event plugs have nothing to explain. */
+const PROMO = /\b(sponsors?(-only)?|newsletter|giveaway|webinar|we'?re hiring|job openings?|meetup)\b/i;
 const UA = "Mozilla/5.0 (compatible; swfactory.xyz-carousels/1.0; +https://swfactory.xyz/about)";
 
 export interface SourceText {
@@ -77,7 +80,7 @@ export const validate = (raw: unknown, sourceText: string, title: string): Verdi
   if (!raw || typeof raw !== "object") return { ok: false, why: "not-json" };
   const r = raw as Record<string, unknown>;
   const c = {
-    hook: clean(r.hook).replace(/[.!]+$/, ""),
+    hook: clean(r.hook).replace(/^[\s:;,.\-–—]+/, "").replace(/[.!]+$/, ""),
     problem: clean(r.problem),
     steps: (Array.isArray(r.steps) ? r.steps : []).map(clean).filter(Boolean),
     result: clean(r.result),
@@ -168,28 +171,47 @@ export const sourceText = (i: Pick<Item, "id" | "kind" | "url" | "summary">): Ef
   });
 
 // ── generation ────────────────────────────────────────────────────────────
-export type Run<R = never> = (messages: ReturnType<typeof prompt>) => Effect.Effect<unknown, unknown, R>;
+/** What a model call hands back: the model that answered, its raw output, and why an earlier model was skipped. */
+export interface Reply {
+  model: string;
+  output: unknown;
+  note?: string;
+}
+export type Run<R = never> = (messages: ReturnType<typeof prompt>) => Effect.Effect<Reply, unknown, R>;
 
-export type Outcome = { tag: "made"; carousel: Carousel } | { tag: "none"; why: string } | { tag: "retry"; why: string };
+/** The reply text, whichever shape the model uses: Workers AI `response`, chat-completion `choices`, or content blocks. */
+export const replyBody = (o: unknown): unknown => {
+  if (typeof o === "string") return o;
+  const r = o as { response?: unknown; choices?: Array<{ message?: { content?: unknown } }>; content?: Array<{ type?: string; text?: string }> } | null;
+  if (r?.response !== undefined) return r.response;
+  const c = r?.choices?.[0]?.message?.content;
+  if (c !== undefined) return c;
+  if (Array.isArray(r?.content)) return r.content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+  return undefined;
+};
+
+export type Outcome = { tag: "made"; carousel: Carousel; note?: string } | { tag: "none"; why: string } | { tag: "retry"; why: string };
 
 /** One item in, one outcome out. `run` is the model call, so tests can script it. */
 export const makeCarousel = <R>(i: Pick<Item, "id" | "kind" | "title" | "url" | "summary">, run: Run<R>): Effect.Effect<Outcome, never, R> =>
   Effect.gen(function* () {
     if (i.kind === "release") return { tag: "none", why: "release" } as const;
+    if (PROMO.test(i.title)) return { tag: "none", why: "promo" } as const;
     const src = yield* sourceText(i);
     if (!src) return { tag: "none", why: "thin-source" } as const;
     const out = yield* run(prompt(i, src)).pipe(Effect.result);
     if (out._tag === "Failure") return { tag: "retry", why: `model ${String((out.failure as { message?: string })?.message ?? out.failure).slice(0, 120)}` } as const;
-    const res = (out.success as { response?: unknown })?.response;
+    const { model, output, note } = out.success;
+    const res = replyBody(output);
     let parsed: unknown = res;
     if (typeof res === "string") {
       try {
-        parsed = JSON.parse(res.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+        parsed = JSON.parse(res.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
       } catch {
-        return { tag: "none", why: "unparseable" } as const;
+        return { tag: "none", why: `unparseable from ${model}` } as const;
       }
     }
     const v = validate(parsed, src.text, i.title);
-    if (!v.ok) return { tag: "none", why: v.why } as const;
-    return { tag: "made", carousel: { ...v.carousel, from: src.from, model: MODEL, at: Date.now() } } as const;
+    if (!v.ok) return { tag: "none", why: `${v.why} (${model.split("/").pop()})` } as const;
+    return { tag: "made", carousel: { ...v.carousel, from: src.from, model, at: Date.now() }, ...(note ? { note } : {}) } as const;
   });

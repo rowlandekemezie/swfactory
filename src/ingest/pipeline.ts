@@ -168,7 +168,7 @@ export const makeCarousels = <R>(items: Items, run: Run<R>, budget = 4) =>
         makeCarousel(byId.get(id)!, run).pipe(
           Effect.flatMap((o) => {
             report.tried++;
-            if (o.tag === "made") return report.made++, items.setSlides(id, o.carousel);
+            if (o.tag === "made") return report.made++, items.setSlides(id, o.carousel, o.note ?? null);
             report.notes.push(`${id}: ${o.why}`);
             if (o.tag === "none") return report.none++, items.setSlides(id, "", o.why);
             return report.retry++, items.setSlides(id, null, o.why);

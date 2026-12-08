@@ -71,13 +71,25 @@ describe("makeCarousel", () => {
   };
 
   test("accepts a model reply that arrives as a JSON string", async () => {
-    const out = await offline(makeCarousel(paper, () => Effect.succeed({ response: "```json\n" + JSON.stringify(good) + "\n```" })));
+    const out = await offline(makeCarousel(paper, () => Effect.succeed({ model: "m", output: { response: "```json\n" + JSON.stringify(good) + "\n```" } })));
     expect(out.tag).toBe("made");
     if (out.tag === "made") expect(out.carousel.from).toBe("abstract");
   });
 
+  test("reads chat-completion replies and records which model wrote the slides", async () => {
+    const output = { choices: [{ message: { role: "assistant", content: JSON.stringify(good) } }] };
+    const out = await offline(makeCarousel(paper, () => Effect.succeed({ model: "@cf/moonshotai/kimi-k2.5", output, note: "first failed" })));
+    expect(out.tag === "made" && [out.carousel.model, out.note]).toEqual(["@cf/moonshotai/kimi-k2.5", "first failed"]);
+  });
+
+  test("skips promos and strips stray punctuation from hooks", async () => {
+    expect(await offline(makeCarousel({ ...paper, title: "November sponsors-only newsletter" }, () => Effect.die("not called")))).toEqual({ tag: "none", why: "promo" });
+    const v = validate({ ...good, hook: ": Summarizing old turns helps." }, ABSTRACT, TITLE);
+    expect(v.ok && v.carousel.hook).toBe("Summarizing old turns helps");
+  });
+
   test("retries later when the model call fails, gives up when the reply is bad", async () => {
     expect((await offline(makeCarousel(paper, () => Effect.fail(new Error("503"))))).tag).toBe("retry");
-    expect(await offline(makeCarousel(paper, () => Effect.succeed({ response: { ...good, hook: "no" } })))).toEqual({ tag: "none", why: "hook-length 2" });
+    expect(await offline(makeCarousel(paper, () => Effect.succeed({ model: "@cf/x/m", output: { response: { ...good, hook: "no" } } })))).toEqual({ tag: "none", why: "hook-length 2 (m)" });
   });
 });

@@ -6,7 +6,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { cached, ensureSeeded, route } from "./app.ts";
 import { isImagePath, serveImage } from "./img.ts";
 import { makeItems } from "./db/items.ts";
-import { MODEL, SCHEMA, type Run } from "./ingest/carousel.ts";
+import { MODELS, SCHEMA, type Run } from "./ingest/carousel.ts";
 import { checkLinks, enrichPictures, ingestAll, makeCarousels } from "./ingest/pipeline.ts";
 
 /** D1: items + FTS5 index + ingestion telemetry. */
@@ -31,8 +31,25 @@ export default Cloudflare.Worker(
     const images = yield* Cloudflare.Images.Images("IMAGES");
     // Workers AI writes the carousels. JSON mode keeps the reply to the schema the validator expects.
     const ai = yield* Cloudflare.Workers.AI();
+    // The first model writes better slides; if its call fails, the next one answers and the reason is kept.
+    const call = (model: string, messages: Parameters<Run>[0]) =>
+      ai.run(model as keyof AiModels, {
+        messages,
+        response_format: { type: "json_schema", json_schema: SCHEMA },
+        max_tokens: 3000,
+        temperature: 0.3,
+        // Kimi K2.5 answers without a thinking pass when asked; the slides need none.
+        ...(model.includes("kimi") ? { chat_template_kwargs: { thinking: false } } : {}),
+      } as never);
     const run: Run<RuntimeContext> = (messages) =>
-      ai.run(MODEL, { messages, response_format: { type: "json_schema", json_schema: SCHEMA }, max_tokens: 900, temperature: 0.3 });
+      call(MODELS[0], messages).pipe(
+        Effect.map((output) => ({ model: MODELS[0], output })),
+        Effect.catch((e) =>
+          call(MODELS[1], messages).pipe(
+            Effect.map((output) => ({ model: MODELS[1], output, note: `${MODELS[0].split("/").pop()} failed: ${String((e as { message?: string })?.message ?? e).slice(0, 160)}` })),
+          ),
+        ),
+      );
 
     // Restock the line every 30 minutes.
     yield* Cloudflare.Workers.cron("*/30 * * * *", () =>
