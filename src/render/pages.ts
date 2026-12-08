@@ -1,3 +1,4 @@
+import { faq } from "../content/faq.ts";
 import { glossary } from "../content/glossary.ts";
 import { tracks, type Lesson, type Track } from "../content/tracks.ts";
 import type { Ranked } from "../db/items.ts";
@@ -308,7 +309,11 @@ export const aboutPage = () => html`<div class="wrap" style="max-width:860px">
 curl ${SITE.domain}/learn      # the curriculum
 curl -s ${SITE.domain}/api/items.json | jq '.items[0]'</code></pre></figure>
     <h2 id="ranking">How ranking works</h2>
-    <p>Each item gets a transparent <strong>factory score</strong>: keyword-rule relevance (titles count 1.5×) × an engagement multiplier (log of points and comments) × freshness decay with a 96-hour half-life. Open any item to see its raw relevance. No engagement farming, no personalization, no tracking.</p>
+    <p>Each item gets a transparent <strong>factory score</strong>: keyword-rule relevance (titles count 1.5×) × an engagement multiplier (log of points and comments) × freshness decay with a 96-hour half-life. Open any item to see its raw relevance. No engagement farming and no personalization.</p>
+    <h2 id="faq">Questions</h2>
+  </div>
+  <div class="faq">
+    ${faq.map((f) => html`<details><summary>${f.q}</summary><p>${f.a}</p></details>`)}
   </div>
 </div>`;
 

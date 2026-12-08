@@ -330,7 +330,7 @@ export const timeline = (d: TimelineData) => {
     ? html`<div class="tl-head"><div class="tl-title"><a class="back" href="/" aria-label="Back to the timeline">${I("arrowLeft", 18)}</a><div><h1>${d.profile.who.name}</h1><p>${plural(d.profile.n, "story", "stories")}</p></div></div></div>
       <section class="profile">${avatar(d.profile.who, 76)}<div class="profile-b"><h2>${d.profile.who.name}</h2><p class="handle">${d.profile.who.handle}</p></div>${followButton(d.profile.who.key, true)}</section>`
     : html`<div class="tl-head">
-      <h1 class="vh">Home</h1>
+      <h1 class="vh">swfactory: news, papers and lessons on the software factory and harness engineering</h1>
       <nav class="tl-tabs" aria-label="Timeline">
         <a href="${tlHref(base, { tab: "latest", src: [] })}"${cur(q.tab === "latest")}><span>Latest</span></a>
         <a href="${tlHref(base, { tab: "top", src: [] })}"${cur(q.tab === "top")}><span>Top</span></a>
@@ -392,7 +392,7 @@ export const storyPage = (i: Ranked, related: Ranked[], side: SideData) => {
   const topic = leadTopic(i);
   return html`<div class="tlp">
   <div class="tcol">
-    <div class="tl-head"><div class="tl-title"><a class="back" href="/" aria-label="Back to the timeline" data-back>${I("arrowLeft", 18)}</a><div><h1>${kindName(i.kind)}</h1><p>${i.source}</p></div></div></div>
+    <div class="tl-head"><div class="tl-title"><a class="back" href="/" aria-label="Back to the timeline" data-back>${I("arrowLeft", 18)}</a><div><p class="tl-h">${kindName(i.kind)}</p><p>${i.source}</p></div></div></div>
     ${post(i, { detail: true, eager: true })}
     <section class="detail">
       ${i.dead ? html`<p class="gone" role="note">${I("alert", 15)}<span>This page was gone the last two times we checked, so the story is no longer in the timeline. The Internet Archive may have a copy.</span></p>` : ""}

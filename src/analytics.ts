@@ -2,8 +2,9 @@
  * PostHog, served from our own origin under /ph: content blockers that block analytics hosts
  * don't drop events, and the page's CSP stays 'self'.
  *
- * The project key is public by design (it ships in every page). An empty key turns analytics
- * off everywhere: no script, no proxy, no events.
+ * The project key is public by design (it ships in every page). Pages load analytics only when
+ * served from SITE.origin, so local dev, workers.dev and forks send nothing. An empty key turns
+ * analytics off everywhere: no script, no proxy, no events. Forking? Put your own key here.
  */
 export const POSTHOG = {
   key: "phc_pizXMBEAeRwaeJxosjXnTrRncbY7ZiSGy3rG6Y5t7Fpa",

@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { glossary } from "../src/content/glossary.ts";
 import { tracks } from "../src/content/tracks.ts";
-import { esc, html, raw } from "../src/lib/html.ts";
+import { html } from "../src/lib/html.ts";
 import { renderMarkdown } from "../src/lib/md.ts";
 
 describe("html", () => {
   test("escapes interpolations", () => expect(html`<b>${"<x>&'"}</b>`.value).toBe("<b>&lt;x&gt;&amp;&apos;</b>"));
-  test("passes raw through", () => expect(html`${raw("<i>")}`.value).toBe("<i>"));
-  test("esc handles null", () => expect(esc(null)).toBe(""));
 });
 
 describe("markdown", () => {

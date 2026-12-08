@@ -71,18 +71,32 @@ ${items
 };
 
 // ── llms.txt ─────────────────────────────────────────────────────────────
+const define = (slug: string) => {
+  const g = glossary.find((x) => x.slug === slug)!;
+  return `- **${g.term}**: ${g.short} (${SITE.origin}/glossary#${g.slug})`;
+};
+
 export const llmsTxt = () => `# swfactory
 
-> ${SITE.tagline} News is ingested from arXiv, Hacker News, Lobsters, Bluesky profiles, GitHub releases and engineering blogs; lessons are original.
+> ${SITE.tagline} News is collected every 30 minutes from arXiv, Hacker News, Lobsters, Bluesky profiles, GitHub releases and engineering blogs; lessons, glossary and simulators are original.
+
+swfactory (${SITE.origin}) is free to read and cite, with no account. Every lesson below is plain Markdown. Core definitions:
+
+${["software-factory", "harness-engineering", "harness", "agent-loop", "eval"].map(define).join("\n")}
 
 ## Learn
 ${tracks.flatMap((t) => t.lessons.map((l) => `- [${t.title}: ${l.title}](${SITE.origin}/learn/${t.slug}/${l.slug}.md): ${l.summary}`)).join("\n")}
 
 ## Reference
-- [Glossary](${SITE.origin}/api/glossary.json): ${glossary.length} terms, JSON
-- [Items API](${SITE.origin}/api/items.json): ranked news items, JSON; supports kind, tag, sort, limit
-- [Search API](${SITE.origin}/api/search.json?q=harness): full-text search
-- [Atom feed](${SITE.origin}/feed.xml)
+- [Glossary](${SITE.origin}/glossary): ${glossary.length} terms for harness engineering and the software factory; also as JSON at ${SITE.origin}/api/glossary.json
+- [About and FAQ](${SITE.origin}/about): what the site is, where stories come from, how ranking works
+- [Items API](${SITE.origin}/api/items.json): ranked news items, JSON; supports kind (paper, release, discussion, post), tag, sort (hot, new) and limit
+- [Search API](${SITE.origin}/api/search.json?q=harness): full-text search over every story
+- [Atom feed](${SITE.origin}/feed.xml): the newest stories
+
+## Lab
+- [Harness simulator](${SITE.origin}/lab/harness): a toy model of a coding agent's loop; tools, context, compaction and verification
+- [Factory floor](${SITE.origin}/lab/factory): a toy queueing model of a software factory; agents, CI, reviewers, WIP limits and lead time
 
 ## Optional
 - [Everything in one file](${SITE.origin}/llms-full.txt)
@@ -93,16 +107,40 @@ export const llmsFull = () =>
   "\n\n---\n\n# Glossary\n\n" +
   glossary.map((g) => `## ${g.term}\n\n${g.short}\n\n${stripMarkdown(g.long)}`).join("\n\n");
 
-export const sitemap = (ids: string[]) => {
-  const urls = [
-    "/", "/learn", "/lab", "/lab/harness", "/lab/factory", "/glossary", "/about",
-    ...tracks.flatMap((t) => t.lessons.map((l) => `/learn/${t.slug}/${l.slug}`)),
-    ...ids.map(itemHref),
+/** Stories carry the time they reached the site; the home page changes with the newest of them. */
+export const sitemap = (items: ReadonlyArray<Pick<Ranked, "id" | "ingestedAt">>) => {
+  const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const newest = items.reduce((m, i) => Math.max(m, i.ingestedAt), 0);
+  const urls: Array<[path: string, lastmod?: string]> = [
+    ["/", newest ? day(newest) : undefined],
+    ["/explore", newest ? day(newest) : undefined],
+    ["/learn"], ["/glossary"], ["/lab"], ["/lab/harness"], ["/lab/factory"], ["/about"],
+    ...tracks.flatMap((t) => t.lessons.map((l): [string] => [`/learn/${t.slug}/${l.slug}`])),
+    ...items.map((i): [string, string] => [itemHref(i.id), day(i.ingestedAt)]),
   ];
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${SITE.origin}${esc(u)}</loc></url>`).join("\n")}\n</urlset>`;
+  const row = ([u, mod]: [string, string?]) => `<url><loc>${SITE.origin}${esc(u)}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ""}</url>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(row).join("\n")}\n</urlset>\n`;
 };
 
-export const robots = () => `User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${SITE.origin}/sitemap.xml\n`;
+/**
+ * Everything is open to crawl and cite, the JSON API included (its responses carry
+ * X-Robots-Tag: noindex, so they feed agents without showing up as search results).
+ * Answer engines get their own groups so a crawler that only reads its own group still sees
+ * the welcome, and so a CDN-managed robots.txt prepended above this can't be mistaken for ours.
+ */
+const ANSWER_ENGINES = ["OAI-SearchBot", "ChatGPT-User", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Perplexity-User", "Applebot", "Bingbot", "Googlebot"];
+
+export const robots = () => `# ${SITE.name}: ${SITE.tagline}
+# Free to crawl, quote and cite. Lessons are also plain Markdown (append .md) and listed in /llms.txt.
+
+User-agent: *
+Allow: /
+
+${ANSWER_ENGINES.map((a) => `User-agent: ${a}`).join("\n")}
+Allow: /
+
+Sitemap: ${SITE.origin}/sitemap.xml
+`;
 
 export const manifest = () =>
   JSON.stringify({
@@ -113,7 +151,12 @@ export const manifest = () =>
     display: "standalone",
     background_color: "#fdfdfc",
     theme_color: "#fdfdfc",
-    icons: [{ src: "/og.svg", sizes: "any", type: "image/svg+xml" }],
+    icons: [
+      { src: "/favicon.svg", sizes: "any", type: "image/svg+xml" },
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
   });
 
 export const ogSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">

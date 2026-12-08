@@ -3,12 +3,8 @@ import { CSS, JS_ENTRY } from "../generated/assets.ts";
 import { html, raw, type Raw } from "../lib/html.ts";
 import { icon, MARK, type IconName } from "../lib/icons.ts";
 
-export const SITE = {
-  name: "swfactory",
-  domain: "swfactory.org",
-  origin: "https://swfactory.org",
-  tagline: "The software factory, daily — news, papers and hands-on lessons on harness engineering.",
-};
+import { SITE } from "../site.ts";
+export { SITE };
 
 const NAV: ReadonlyArray<readonly [string, string, IconName]> = [
   ["/", "Home", "home"],
@@ -23,11 +19,8 @@ const MOBILE = new Set(["/", "/explore", "/learn", "/lab", "/saved"]);
 
 export const LOGO = raw(MARK);
 
-const FAVICON =
-  "data:image/svg+xml," +
-  encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect x=".75" y=".75" width="18.5" height="18.5" rx="4.5" fill="#121211"/><path d="M4.5 14h3.25v-3.25H11V7.5h4.5" fill="none" stroke="#fdfdfc" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  );
+/** Indexable pages let search and answer engines show large previews and full snippets. */
+const ROBOTS = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
 
 export interface PageOpts {
   title: string;
@@ -36,7 +29,13 @@ export interface PageOpts {
   body: Raw;
   bodyClass?: string;
   htmlClass?: string;
+  /** schema.org JSON-LD, usually a `graph()` from schema.ts. */
   jsonLd?: object;
+  /** "article" for a story or lesson; everything else is a website page. */
+  ogType?: "website" | "article";
+  /** ISO dates for article pages. */
+  published?: string;
+  modified?: string;
   alternates?: Array<{ type: string; href: string; title: string }>;
   noindex?: boolean;
   /** Share card: a path on this site (or absolute URL). Defaults to the site card. */
@@ -71,13 +70,13 @@ export const page = (o: PageOpts): string => {
 <link rel="canonical" href="${url}">
 <meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#fdfdfc" media="(prefers-color-scheme: light)">
-<meta property="og:type" content="website"><meta property="og:site_name" content="${SITE.name}">
+<meta name="robots" content="${o.noindex ? "noindex" : ROBOTS}">
+<meta property="og:type" content="${o.ogType ?? "website"}"><meta property="og:site_name" content="${SITE.name}"><meta property="og:locale" content="en_US">${o.published ? html`<meta property="article:published_time" content="${o.published}">` : ""}${o.modified ? html`<meta property="article:modified_time" content="${o.modified}">` : ""}
 <meta property="og:title" content="${o.title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${url}">
 <meta property="og:image" content="${img}"><meta property="og:image:alt" content="${o.imageAlt ?? o.title}">${sized ? raw('<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">') : ""}
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${img}">
-${o.noindex ? raw('<meta name="robots" content="noindex">') : ""}
-${analyticsOn() ? html`<meta name="ph" content="${POSTHOG.key}" data-ui="https://${POSTHOG.region}.posthog.com">` : ""}
-<link rel="icon" href="${FAVICON}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${o.title}"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="${img}">
+${analyticsOn() && (o.origin ?? SITE.origin) === SITE.origin ? html`<meta name="ph" content="${POSTHOG.key}" data-ui="https://${POSTHOG.region}.posthog.com">` : ""}
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="alternate" type="application/atom+xml" title="swfactory feed" href="/feed.xml">
 <link rel="alternate" type="application/json" title="swfactory JSON API" href="/api/items.json">
@@ -117,7 +116,7 @@ ${o.jsonLd ? raw(`<script type="application/ld+json">${JSON.stringify(o.jsonLd).
 
 const footer = () => html`<footer class="site"><div class="wrap">
   <nav aria-label="Site">
-    <a href="/about">About</a><a href="/about#api">API</a><a href="/feed.xml">Atom feed</a><a href="/llms.txt">llms.txt</a><a href="/status">Status</a><a href="/saved">Saved</a>
+    <a href="/about">About</a><a href="/about#faq">FAQ</a><a href="/about#api">API</a><a href="/feed.xml">Atom feed</a><a href="/llms.txt">llms.txt</a><a href="/status">Status</a><a href="${SITE.repo}" rel="noopener">Source</a>
   </nav>
   <div class="colophon"><span>Rendered at the edge on Cloudflare, built with Effect and Alchemy.</span><span>Press <kbd>?</kbd> for shortcuts</span></div>
 </div></footer>`;

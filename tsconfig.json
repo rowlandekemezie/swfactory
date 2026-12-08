@@ -24,6 +24,7 @@
     "alchemy.run.ts"
   ],
   "exclude": [
-    "scripts/og-cards.ts"
+    "scripts/og-cards.ts",
+    "scripts/icons.ts"
   ]
 }
