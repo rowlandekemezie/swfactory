@@ -1,3 +1,4 @@
+import { analyticsOn, POSTHOG } from "../analytics.ts";
 import { CSS, JS_ENTRY } from "../generated/assets.ts";
 import { html, raw, type Raw } from "../lib/html.ts";
 import { icon, MARK, type IconName } from "../lib/icons.ts";
@@ -75,6 +76,7 @@ export const page = (o: PageOpts): string => {
 <meta property="og:image" content="${img}"><meta property="og:image:alt" content="${o.imageAlt ?? o.title}">${sized ? raw('<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">') : ""}
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${img}">
 ${o.noindex ? raw('<meta name="robots" content="noindex">') : ""}
+${analyticsOn() ? html`<meta name="ph" content="${POSTHOG.key}" data-ui="https://${POSTHOG.region}.posthog.com">` : ""}
 <link rel="icon" href="${FAVICON}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="alternate" type="application/atom+xml" title="swfactory feed" href="/feed.xml">

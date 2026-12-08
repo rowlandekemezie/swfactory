@@ -16,7 +16,8 @@
     "@effect/platform-bun": "4.2.0",
     "@effect/platform-node": "4.2.0",
     "alchemy": "2.0.0-beta.88",
-    "effect": "4.2.0"
+    "effect": "4.2.0",
+    "posthog-js": "^1.457.14"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261203.1",

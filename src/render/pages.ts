@@ -3,6 +3,7 @@ import { tracks, type Lesson, type Track } from "../content/tracks.ts";
 import type { Ranked } from "../db/items.ts";
 import { KINDS, TOPICS, type Item, type Kind } from "../domain/model.ts";
 import { html, raw, type Raw } from "../lib/html.ts";
+import { out } from "../lib/out.ts";
 import { icon, type IconName } from "../lib/icons.ts";
 import { renderMarkdown } from "../lib/md.ts";
 import { imgUrl } from "../img.ts";
@@ -85,11 +86,11 @@ export const itemPic = (i: Item) => {
   const p = i.image!;
   return html`<figure class="item-pic ${p.kind}">
       ${p.kind === "og"
-        ? html`<a class="frame" href="${i.url}" target="_blank" rel="noopener">${picImg(i, "(max-width: 560px) calc(100vw - 40px), 480px", [480, 960], { eager: true })}</a>`
+        ? html`<a class="frame" href="${out(i.url)}" target="_blank" rel="noopener">${picImg(i, "(max-width: 560px) calc(100vw - 40px), 480px", [480, 960], { eager: true })}</a>`
         : html`<div class="frame">${picImg(i, "(max-width: 820px) calc(100vw - 40px), 760px", [480, 960, 1200], { eager: true, alt: p.caption ?? "" })}</div>`}
       <figcaption>${p.kind === "figure"
         ? html`${p.caption ? html`<span class="cap">${p.caption}</span>` : ""}<span class="credit">${p.credit ? credit(p.credit) : "From the paper"}</span>`
-        : html`<span class="credit">Preview from <a href="${i.url}" target="_blank" rel="noopener">${domain(i.url)}</a></span>`}</figcaption>
+        : html`<span class="credit">Preview from <a href="${out(i.url)}" target="_blank" rel="noopener">${domain(i.url)}</a></span>`}</figcaption>
     </figure>`;
 };
 
@@ -227,7 +228,7 @@ export const searchPage = (q: string, results: Array<Ranked & { snippet: string 
   <form class="search-form" action="/search" method="get"><input class="input" name="q" value="${q}" placeholder="harness, SWE-bench, compaction…" aria-label="Search" autofocus><button class="btn pri" type="submit">Search</button></form>
   ${q && !results.length ? html`<p class="empty">No matches. Try fewer words, or press <kbd>⌘K</kbd> to search lessons and the glossary too.</p>` : ""}
   <ol class="feed" data-feed>${results.map(
-    (r) => html`<li class="row" data-id="${r.id}" data-url="${r.url}" data-href="${itemHref(r.id)}">
+    (r) => html`<li class="row" data-id="${r.id}" data-url="${out(r.url)}" data-href="${itemHref(r.id)}">
       <div><h2><a href="${itemHref(r.id)}">${Q(r.title)}</a></h2><div class="meta">${kindLabel(r.kind)}<span>${sourceOf(r)}</span><span>${ago(r.publishedAt)} ago</span></div>
       <p class="tl">${raw(r.snippet.replace(/<(?!\/?mark>)/g, "&lt;"))}</p></div>
       <div class="acts">${saveButton(r.id)}</div>

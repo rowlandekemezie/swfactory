@@ -1,6 +1,9 @@
 /* Timeline behaviour: carousels, post taps, follows and the stories viewer. Progressive: every
    piece here enhances markup that already works without JavaScript. */
 import { icon } from "../src/lib/icons.ts";
+import { storyProps, track } from "./track.ts";
+
+const track_ = track;
 
 export interface Deps {
   store: { get<T>(k: string, d: T): T; set(k: string, v: unknown): void };
@@ -35,9 +38,14 @@ const carousels = () => {
     const prev = $<HTMLButtonElement>(".car-nav.prev", car)!;
     const next = $<HTMLButtonElement>(".car-nav.next", car)!;
     let raf = 0;
+    let furthest = 0;
     const paint = () => {
       raf = 0;
       const k = index(track);
+      if (k > furthest) {
+        furthest = k;
+        track_("carousel_slide", { ...storyProps(car), slide: k + 1, of: n, last: k === n - 1 });
+      }
       dots.forEach((d, j) => d.classList.toggle("on", j === k));
       prev.disabled = k === 0;
       next.disabled = k === n - 1;
@@ -118,6 +126,7 @@ const follows = (d: Deps) => {
     const on = !list.includes(key);
     d.store.set("follows", on ? [...list, key] : list.filter((s) => s !== key));
     d.toast(on ? `Following ${key}` : `Unfollowed ${key}`);
+    track(on ? "source_followed" : "source_unfollowed", { source: key });
     paint();
   });
   addEventListener("storage", paint);
@@ -265,6 +274,7 @@ const stories = (d: Deps) => {
     const s = seen();
     const first = groups[g]!.items.findIndex((i) => !s.has(i.id));
     k = first < 0 ? 0 : first;
+    track("stories_opened", { source: groups[g]!.name, position: g + 1 });
     root = Object.assign(document.createElement("div"), { className: "sv" });
     document.body.append(root);
     document.documentElement.style.overflow = "hidden";

@@ -1,6 +1,7 @@
 /* swfactory client: one small module, progressive enhancement only. */
 import { icon, type IconName } from "../src/lib/icons.ts";
 import { mount as mountSocial, step } from "./social.ts";
+import { startAnalytics, storyProps, track } from "./track.ts";
 const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T & Element>(s) as T | null;
 const $$ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => Array.from(r.querySelectorAll(s)) as T[];
 
@@ -70,6 +71,7 @@ const toggleSave = (id: string, ctx?: Element | null) => {
   }
   store.set("saved", s);
   paintSaves();
+  track(s[id] ? "story_saved" : "story_unsaved", { item_id: id });
 };
 
 // ── copy ──────────────────────────────────────────────────────────────────
@@ -329,7 +331,10 @@ const onKey = (e: KeyboardEvent) => {
       break;
     }
     case "o":
-      if (row?.dataset.url) window.open(row.dataset.url, "_blank", "noopener");
+      if (row?.dataset.url) {
+        track("outbound_click", { ...storyProps(row), domain: hostOf(row.dataset.url), via: "key" });
+        window.open(row.dataset.url, "_blank", "noopener");
+      }
       break;
     case "Enter":
       if (row?.dataset.href) location.href = row.dataset.href;
@@ -497,6 +502,26 @@ const islands = () => {
   }
 };
 
+// ── analytics: which stories send readers out, and to where ───────────────
+const hostOf = (u: string) => {
+  try {
+    return new URL(u, location.href).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+const outboundClicks = () => {
+  // auxclick catches middle-clicks, which open a tab without a click event.
+  const on = (e: MouseEvent) => {
+    if (e.type === "auxclick" && e.button !== 1) return;
+    const a = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
+    if (!a || a.origin === location.origin || !/^https?:$/.test(a.protocol)) return;
+    track("outbound_click", { ...storyProps(a), domain: hostOf(a.href), link: a.classList[0] ?? null, via: "click" });
+  };
+  document.addEventListener("click", on, true);
+  document.addEventListener("auxclick", on, true);
+};
+
 // ── boot ──────────────────────────────────────────────────────────────────
 const boot = () => {
   paintSaves();
@@ -507,13 +532,15 @@ const boot = () => {
   savedPage();
   islands();
   mountSocial({ store, toast, isSaved: (id) => !!saves()[id], toggleSave });
+  outboundClicks();
+  startAnalytics();
   document.addEventListener("keydown", onKey);
   document.addEventListener("click", (e) => {
     const t = e.target as Element;
     const save = t.closest<HTMLElement>("[data-save]");
     if (save) return (e.preventDefault(), toggleSave(save.dataset.save!, save));
     const share = t.closest<HTMLElement>("[data-share]");
-    if (share) return void copy(location.origin + share.dataset.share!, "Link copied");
+    if (share) return (track("story_shared", { ...storyProps(share), path: share.dataset.share }), void copy(location.origin + share.dataset.share!, "Link copied"));
     const cp = t.closest<HTMLElement>("[data-copy]");
     if (cp) return void copy(cp.closest("figure")?.querySelector("pre")?.textContent ?? "", "Code copied");
     const cpt = t.closest<HTMLElement>("[data-copy-text]");

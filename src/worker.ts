@@ -3,6 +3,7 @@ import type { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Effect from "effect/Effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { isPosthogPath, proxyPosthog } from "./analytics.ts";
 import { cached, ensureSeeded, route } from "./app.ts";
 import { isImagePath, serveImage } from "./img.ts";
 import { makeItems } from "./db/items.ts";
@@ -102,6 +103,9 @@ export default Cloudflare.Worker(
         if (url.pathname === "/__carousels" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) {
           return yield* HttpServerResponse.json(yield* makeCarousels(items, run, Number(url.searchParams.get("n")) || 2));
         }
+
+        // PostHog through our own origin: never cached, any method.
+        if (isPosthogPath(url.pathname)) return HttpServerResponse.fromWeb(yield* Effect.promise(() => proxyPosthog(req)));
 
         const pending: Promise<unknown>[] = [];
         const render = isImagePath(url.pathname) ? serveImage(req, items, images.raw) : route(req, items);

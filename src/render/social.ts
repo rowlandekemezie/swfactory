@@ -2,6 +2,7 @@ import { tracks } from "../content/tracks.ts";
 import type { Ranked } from "../db/items.ts";
 import { KINDS, TOPICS, type Carousel, type Kind } from "../domain/model.ts";
 import { html, raw, type Raw } from "../lib/html.ts";
+import { out } from "../lib/out.ts";
 import { imgUrl } from "../img.ts";
 import { artUrl, leadTopic, PALETTES, paletteOf } from "./art.ts";
 import { ago, bibtex, credit, discussLabel, hasPic, human, I, itemHref, kindName, longDate, picImg, plural, Q } from "./pages.ts";
@@ -101,7 +102,7 @@ export const carousel = (i: Ranked, c: Carousel, o: { eager?: boolean } = {}) =>
       html`<div class="sl-body sl-end">
         <p class="sl-title">${Q(i.title)}</p>
         <p class="sl-meta"><span>${byline(i)}</span><span>${longDate(i.publishedAt)}</span></p>
-        <div class="sl-btns"><a class="sl-btn" href="${i.url}" target="_blank" rel="noopener">Read the ${NOUN[i.kind]} ${I("external", 15)}</a>${i.discussUrl ? html`<a class="sl-btn ghost" href="${i.discussUrl}" target="_blank" rel="noopener">${discussLabel(i)}</a>` : ""}</div>
+        <div class="sl-btns"><a class="sl-btn" href="${out(i.url)}" target="_blank" rel="noopener">Read the ${NOUN[i.kind]} ${I("external", 15)}</a>${i.discussUrl ? html`<a class="sl-btn ghost" href="${i.discussUrl}" target="_blank" rel="noopener">${discussLabel(i)}</a>` : ""}</div>
       </div>
       <p class="sl-note">${I("sparkle", 13)}<span>Written by AI from the ${c.from === "abstract" ? "abstract" : c.from === "article" ? `${NOUN[i.kind]} itself` : "feed summary"}, then checked: every number on these slides appears in the source. Read the source before you quote it.</span></p>`,
       "sl-last",
@@ -117,7 +118,7 @@ export const carousel = (i: Ranked, c: Carousel, o: { eager?: boolean } = {}) =>
 // ── other media ──────────────────────────────────────────────────────────
 const releaseCard = (i: Ranked, w: Who) => {
   const p = PALETTES.tooling;
-  return html`<a class="rel" href="${i.url}" target="_blank" rel="noopener" style="--c-bg:${p.bg};--c-art:${p.art}">
+  return html`<a class="rel" href="${out(i.url)}" target="_blank" rel="noopener" style="--c-bg:${p.bg};--c-art:${p.art}">
   <span class="rel-top">${avatar(w, 36)}<span class="rel-repo">${i.source}</span></span>
   <span class="rel-v">${releaseTag(i.id)}</span>
   <span class="rel-foot"><span>Release notes on GitHub</span>${I("external", 15)}</span>
@@ -141,9 +142,9 @@ const media = (i: Ranked, w: Who, o: { eager?: boolean }) => {
   if (i.image?.kind === "figure")
     return html`<a class="media fig" href="${itemHref(i.id)}" tabindex="-1">${picImg(i, "(max-width: 600px) calc(100vw - 72px), 516px", [480, 960], { eager: o.eager, alt: i.image.caption ?? "" })}</a>`;
   if (i.image?.kind === "og")
-    return html`<a class="media og" href="${i.url}" target="_blank" rel="noopener" tabindex="-1">${picImg(i, "(max-width: 600px) calc(100vw - 72px), 516px", [480, 960], { eager: o.eager })}<span class="og-host">${domainOf(i.url)}</span></a>`;
+    return html`<a class="media og" href="${out(i.url)}" target="_blank" rel="noopener" tabindex="-1">${picImg(i, "(max-width: 600px) calc(100vw - 72px), 516px", [480, 960], { eager: o.eager })}<span class="og-host">${domainOf(i.url)}</span></a>`;
   if (i.kind === "paper") return artCard(i);
-  return html`<a class="link-chip" href="${i.url}" target="_blank" rel="noopener">${I("link", 14)}<span>${domainOf(i.url)}</span></a>`;
+  return html`<a class="link-chip" href="${out(i.url)}" target="_blank" rel="noopener">${I("link", 14)}<span>${domainOf(i.url)}</span></a>`;
 };
 
 const actions = (i: Ranked, dots: number) => html`<footer class="post-a">
@@ -151,7 +152,7 @@ const actions = (i: Ranked, dots: number) => html`<footer class="post-a">
     ${i.discussUrl ? html`<a class="act" href="${i.discussUrl}" target="_blank" rel="noopener" title="${discussLabel(i)}" aria-label="${discussLabel(i)}">${I("comment", 18)}${i.comments != null ? html`<span>${i.comments}</span>` : ""}</a>` : ""}
     ${i.points != null ? html`<span class="act" title="${plural(i.points, "point")} on ${i.source}" aria-label="${plural(i.points, "point")}">${I("up", 18)}<span>${i.points}</span></span>` : ""}
     <button class="act" type="button" data-share="${itemHref(i.id)}" aria-label="Copy link" title="Copy link">${I("share", 18)}</button>
-    <a class="act" href="${i.url}" target="_blank" rel="noopener" aria-label="Open the source" title="Open the source (o)">${I("external", 18)}</a>
+    <a class="act" href="${out(i.url)}" target="_blank" rel="noopener" aria-label="Open the source" title="Open the source (o)">${I("external", 18)}</a>
   </span>
   ${dots ? html`<span class="car-dots" aria-hidden="true">${Array.from({ length: dots }, (_, n) => (n === 0 ? raw('<i class="on"></i>') : raw("<i></i>")))}</span>` : html`<span></span>`}
   <span class="acts-r"><button class="act" type="button" data-save="${i.id}" aria-pressed="false" aria-label="Save" title="Save (s)">${I("bookmark", 18)}</button></span>
@@ -165,7 +166,7 @@ export const post = (i: Ranked, o: { now?: number; eager?: boolean; detail?: boo
   const text = c ? c.caption : i.summary;
   // A social post's headline is someone talking, so it reads as body text, not a title.
   const say = i.source === "Bluesky";
-  return html`<article class="post${o.detail ? " detail" : ""}${c ? " has-car" : ""}" data-id="${i.id}" data-url="${i.url}" data-href="${itemHref(i.id)}" data-title="${i.title}">
+  return html`<article class="post${o.detail ? " detail" : ""}${c ? " has-car" : ""}" data-id="${i.id}" data-url="${out(i.url)}" data-href="${itemHref(i.id)}" data-title="${i.title}" data-src="${i.source}" data-kind="${i.kind}">
   <a class="post-av" href="${srcHref(w.key)}" tabindex="-1" aria-hidden="true">${avatar(w, 40)}</a>
   <div class="post-b">
     <header class="post-h">
@@ -214,7 +215,7 @@ const storyJson = (groups: StoryGroup[], now: number) =>
           id: i.id,
           t: i.title,
           h: itemHref(i.id),
-          u: i.url,
+          u: out(i.url),
           k: kindName(i.kind),
           a: ago(i.publishedAt, now),
           pic: hasPic(i) ? imgUrl(i, 960) : null,
@@ -397,8 +398,8 @@ export const storyPage = (i: Ranked, related: Ranked[], side: SideData) => {
       ${i.dead ? html`<p class="gone" role="note">${I("alert", 15)}<span>This page was gone the last two times we checked, so the story is no longer in the timeline. The Internet Archive may have a copy.</span></p>` : ""}
       <div class="btns">
         ${i.dead
-          ? html`<a class="btn pri" href="https://web.archive.org/web/${i.url}" target="_blank" rel="noopener">Archived copy ${I("external", 15)}</a><a class="btn" href="${i.url}" target="_blank" rel="noopener">Original link</a>`
-          : html`<a class="btn pri" href="${i.url}" target="_blank" rel="noopener">Read the ${NOUN[i.kind]} ${I("external", 15)}</a>`}
+          ? html`<a class="btn pri" href="https://web.archive.org/web/${i.url}" target="_blank" rel="noopener">Archived copy ${I("external", 15)}</a><a class="btn" href="${out(i.url)}" target="_blank" rel="noopener">Original link</a>`
+          : html`<a class="btn pri" href="${out(i.url)}" target="_blank" rel="noopener">Read the ${NOUN[i.kind]} ${I("external", 15)}</a>`}
         ${isPaper ? html`<a class="btn" href="https://arxiv.org/pdf/${ax}" target="_blank" rel="noopener">PDF</a><a class="btn" href="https://alphaxiv.org/abs/${ax}" target="_blank" rel="noopener">Discuss on alphaXiv</a>` : ""}
         ${i.discussUrl ? html`<a class="btn" href="${i.discussUrl}" target="_blank" rel="noopener">${discussLabel(i)}</a>` : ""}
       </div>
