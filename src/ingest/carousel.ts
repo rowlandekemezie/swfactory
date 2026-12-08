@@ -49,6 +49,9 @@ export const SCHEMA = {
 
 const SYSTEM = `You write six-slide explainers for software engineers who build with coding agents.
 Rules:
+- Explain the main subject the title names: what it is, how it works, what it found or shipped. Ignore navigation, demos, sample transcripts, related posts and asides on the page.
+- The hook is the cover line. Never repeat or lightly reword the title; ask what a builder would want answered, or state the single most surprising fact.
+- Each step is one complete, self-contained sentence in the order things happen.
 - Use only facts stated in the source text. Never add numbers, names, benchmarks, dates or results that are not in it.
 - Copy numbers exactly as the source writes them.
 - Plain, concrete words. No hype, no emoji, no hashtags, no exclamation marks.
@@ -89,7 +92,7 @@ export const validate = (raw: unknown, sourceText: string, title: string): Verdi
   const c = {
     hook: clean(r.hook).replace(/^[\s:;,.\-–—]+/, "").replace(/[.!]+$/, ""),
     problem: clean(r.problem),
-    steps: (Array.isArray(r.steps) ? r.steps : []).map(clean).filter(Boolean),
+    steps: (Array.isArray(r.steps) ? r.steps : []).map((x) => clean(x).replace(/^[\s:;,.\-–—]+/, "")).filter(Boolean),
     result: clean(r.result),
     why: clean(r.why),
     caption: clean(r.caption),
