@@ -6,9 +6,9 @@
  * off everywhere: no script, no proxy, no events.
  */
 export const POSTHOG = {
-  key: "",
+  key: "phc_pizXMBEAeRwaeJxosjXnTrRncbY7ZiSGy3rG6Y5t7Fpa",
   /** The PostHog cloud the project lives in. */
-  region: "us" as "us" | "eu",
+  region: "eu" as "us" | "eu",
 };
 export const PH_PREFIX = "/ph";
 
