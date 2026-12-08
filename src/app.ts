@@ -197,8 +197,8 @@ export const route = (req: Request, items: Items) =>
       } as const;
       const apps = Object.entries(sims).map(([p, [n, d]]) => LD.simulator(p, n, d));
       if (path === "/lab") {
-        const desc = "Interactive toy models of an agent harness and a software factory that run in your browser.";
-        return html("Lab", P.labIndex(), { description: desc, image: "/og/lab.png", jsonLd: LD.graph(LD.labNodes("/lab", "Lab", desc, apps)) });
+        const desc = "Interactive toy models of an agent harness and a software factory that run in your browser, and Proofworks, a game about proving software works.";
+        return html("Lab", P.labIndex(), { description: desc, image: "/og/lab.png", jsonLd: LD.graph(LD.labNodes("/lab", "Lab", desc, [...apps, LD.proofworks()])) });
       }
       const sim = path === "/lab/harness" || path === "/lab/factory" ? sims[path] : undefined;
       if (sim) {

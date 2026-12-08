@@ -8,7 +8,7 @@
 
 - **Feed.** Papers from arXiv, releases from the main agent tools on GitHub, threads from Hacker News and Lobsters, posts from Bluesky and over thirty engineering blogs and newsletters. A cron job collects them every 30 minutes. *Latest* shows the newest first. *Top* ranks by a transparent factory score (relevance × engagement × a 96-hour freshness decay). Stories become slide carousels, written by Workers AI and checked against the source so no number is made up.
 - **Learn.** Three tracks of four lessons each: Harness Engineering, Evals & Verification, and Building the Software Factory. Lessons include interactive widgets such as a context-budget visualizer, an agent-loop stepper and a pass@k calculator.
-- **Lab.** Two toy simulators that run in the browser: a Monte-Carlo **harness simulator** (tools, context, compaction, verification) and a **factory floor** queueing model (agents, CI, reviewers, WIP limits, lead time).
+- **Lab.** Two toy simulators that run in the browser: a Monte-Carlo **harness simulator** (tools, context, compaction, verification) and a **factory floor** queueing model (agents, CI, reviewers, WIP limits, lead time). The Lab also links to [**Proofworks**](https://play.swfactory.org), a game about shipping software and proving it works ([its own repo](https://github.com/rowlandekemezie/proofworks)).
 - **Glossary.** 50 terms, linked from every lesson.
 - **For developers and agents.** A `⌘K` palette and full keyboard navigation (`?`). `curl swfactory.org` returns the front page in ANSI. There's an open JSON API, an Atom feed, `llms.txt` and `llms-full.txt`, and every lesson as Markdown at its URL plus `.md`.
 

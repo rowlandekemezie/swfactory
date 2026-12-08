@@ -116,7 +116,7 @@ ${o.jsonLd ? raw(`<script type="application/ld+json">${JSON.stringify(o.jsonLd).
 
 const footer = () => html`<footer class="site"><div class="wrap">
   <nav aria-label="Site">
-    <a href="/about">About</a><a href="/about#faq">FAQ</a><a href="/about#api">API</a><a href="/feed.xml">Atom feed</a><a href="/llms.txt">llms.txt</a><a href="/status">Status</a><a href="${SITE.repo}" rel="noopener">Source</a>
+    <a href="/about">About</a><a href="/about#faq">FAQ</a><a href="/about#api">API</a><a href="/feed.xml">Atom feed</a><a href="/llms.txt">llms.txt</a><a href="/status">Status</a><a href="${SITE.play}">Play Proofworks</a><a href="${SITE.repo}" rel="noopener">Source</a>
   </nav>
   <div class="colophon"><span>Rendered at the edge on Cloudflare, built with Effect and Alchemy.</span><span>Press <kbd>?</kbd> for shortcuts</span></div>
 </div></footer>`;

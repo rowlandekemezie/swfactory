@@ -5,4 +5,6 @@ export const SITE = {
   origin: "https://swfactory.org",
   tagline: "The software factory, daily — news, papers and hands-on lessons on harness engineering.",
   repo: "https://github.com/rowlandekemezie/swfactory",
+  /** Proofworks, the companion game: its own repo and Worker, on a subdomain. */
+  play: "https://play.swfactory.org/",
 };

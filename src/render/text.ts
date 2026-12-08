@@ -97,6 +97,7 @@ ${tracks.flatMap((t) => t.lessons.map((l) => `- [${t.title}: ${l.title}](${SITE.
 ## Lab
 - [Harness simulator](${SITE.origin}/lab/harness): a toy model of a coding agent's loop; tools, context, compaction and verification
 - [Factory floor](${SITE.origin}/lab/factory): a toy queueing model of a software factory; agents, CI, reviewers, WIP limits and lead time
+- [Proofworks](${SITE.play}): a free browser game about running a software factory, where every upgrade is a lesson in a verification technique (property tests, model checking, TLA+, Lean 4 proofs); its own index is ${SITE.play}llms.txt
 
 ## Optional
 - [Everything in one file](${SITE.origin}/llms-full.txt)

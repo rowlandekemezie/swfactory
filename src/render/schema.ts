@@ -214,6 +214,20 @@ export const simulator = (path: string, name: string, description: string): Node
   publisher: { "@id": ORG },
 });
 
+/** Proofworks lives on its own subdomain; its page carries the full game markup. */
+export const proofworks = (): Node => ({
+  "@type": ["VideoGame", "LearningResource"],
+  "@id": `${SITE.play}#game`,
+  name: "Proofworks",
+  url: SITE.play,
+  description: "A free browser game about running a software factory. Every upgrade is an interactive lesson in a verification technique: property tests, model checking, TLA+ and Lean 4 proofs.",
+  gamePlatform: "Web browser",
+  genre: ["Simulation", "Puzzle", "Educational"],
+  isAccessibleForFree: true,
+  offers: free,
+  publisher: { "@id": ORG },
+});
+
 export const labNodes = (path: string, name: string, description: string, apps: Node[]): Node[] => [
   webPage(apps.length > 1 ? "CollectionPage" : "WebPage", path, name, description, {
     mainEntity: apps.length === 1 ? { "@id": apps[0]!["@id"] } : { "@type": "ItemList", itemListElement: apps.map((a, i) => ({ "@type": "ListItem", position: i + 1, item: a })) },

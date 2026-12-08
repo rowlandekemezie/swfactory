@@ -195,6 +195,12 @@ const HARNESS_ART = raw(`<svg width="260" height="170" viewBox="0 0 260 170" fil
   <g fill="var(--ink-4)"><rect x="104" y="72" width="8" height="26" rx="2"/><rect x="115" y="62" width="8" height="36" rx="2"/><rect x="126" y="54" width="8" height="44" rx="2"/><rect x="137" y="66" width="8" height="32" rx="2"/><rect x="148" y="78" width="8" height="20" rx="2"/></g>
   <g fill="var(--ink)"><rect x="115" y="58" width="8" height="2" rx="1"/><rect x="137" y="62" width="8" height="2" rx="1"/></g>
 </svg>`);
+/** Proofworks: the verification pyramid the game is built on. */
+const PROOF_ART = raw(`<svg width="260" height="160" viewBox="0 0 260 160" fill="none" aria-hidden="true">
+  <path d="M130 8 163 46H97Z" fill="var(--ink)"/>
+  <g fill="var(--bg)" stroke="var(--ink-3)" stroke-width="1.5" stroke-linejoin="round"><path d="M94 52h72l29 34H65Z"/><path d="M61 92h138l29 34H32Z"/><path d="M28 132h204l22 22H6Z"/></g>
+  <g font-family="var(--sans)" font-size="11" text-anchor="middle" fill="var(--ink-3)"><text x="130" y="40" fill="var(--bg)">Lean</text><text x="130" y="74">TLA+</text><text x="130" y="114">properties</text><text x="130" y="148">tests</text></g>
+</svg>`);
 const FACTORY_ART = raw(`<svg width="280" height="150" viewBox="0 0 280 150" fill="none" aria-hidden="true">
   <path d="M10 75h260" stroke="var(--line-2)" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/>
   <g fill="var(--bg)" stroke="var(--ink-3)" stroke-width="1.5"><rect x="14" y="56" width="38" height="38" rx="8"/><rect x="68" y="56" width="38" height="38" rx="8"/><rect x="174" y="56" width="38" height="38" rx="8"/><rect x="228" y="56" width="38" height="38" rx="8"/></g>
@@ -210,6 +216,7 @@ export const labIndex = () => html`<div class="wrap">
   <div class="lab-grid">
     <a class="lab-tile" href="/lab/harness"><div class="art">${HARNESS_ART}</div><div><div class="eyebrow" style="margin:0">Simulator 01 · Toy model</div><h2>Harness simulator</h2><p>Pick a task, toggle tools, set the context window, choose compaction and verification. Step through one episode turn by turn, then run 500 of them.</p><span class="go">Open the simulator ${I("arrowRight", 15)}</span></div></a>
     <a class="lab-tile" href="/lab/factory"><div class="art">${FACTORY_ART}</div><div><div class="eyebrow" style="margin:0">Simulator 02 · Toy model</div><h2>Factory floor</h2><p>A live pipeline from spec to ship. Staff each station with agents or humans, and find the setups where adding agents makes lead time worse.</p><span class="go">Open the simulator ${I("arrowRight", 15)}</span></div></a>
+    <a class="lab-tile wide" href="${SITE.play}"><div class="art">${PROOF_ART}</div><div><div class="eyebrow" style="margin:0">Game · Free, in your browser</div><h2>Proofworks</h2><p>Run a software factory where every upgrade is a real verification technique. Ship features, keep bugs out of production, and learn property tests, model checking, TLA+ and Lean proofs on the way. Scores are verified by replay; there's a daily leaderboard.</p><span class="go">Play at play.swfactory.org ${I("external", 15)}</span></div></a>
   </div>
 </div>`;
 
