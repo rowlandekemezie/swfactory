@@ -71,7 +71,7 @@ bun run deploy                              # → https://swfactory-web-prod-…
 SWF_DOMAIN=example.com bun run deploy       # also attaches example.com and www.example.com
 ```
 
-Alchemy keeps its state in your Cloudflare account, so the same stack deploys from your laptop or from CI. `.github/workflows/deploy.yml` type-checks, tests and deploys on every push to `main`. It needs the repository secret `CLOUDFLARE_API_TOKEN` and the variables `CLOUDFLARE_ACCOUNT_ID` and `SWF_DOMAIN`.
+Alchemy keeps its state in your Cloudflare account, so the same stack deploys from your laptop or from CI. `.github/workflows/deploy.yml` type-checks, tests and deploys on every push to `main`. It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`; without them the deploy is skipped. The domain defaults to swfactory.org; a fork sets the `SWF_DOMAIN` variable to its own.
 
 ## Project layout
 
