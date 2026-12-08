@@ -1,11 +1,13 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import type { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Effect from "effect/Effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { cached, ensureSeeded, route } from "./app.ts";
 import { isImagePath, serveImage } from "./img.ts";
 import { makeItems } from "./db/items.ts";
-import { checkLinks, enrichPictures, ingestAll } from "./ingest/pipeline.ts";
+import { MODEL, SCHEMA, type Run } from "./ingest/carousel.ts";
+import { checkLinks, enrichPictures, ingestAll, makeCarousels } from "./ingest/pipeline.ts";
 
 /** D1: items + FTS5 index + ingestion telemetry. */
 export const DB = Cloudflare.D1.Database("DB", { migrations: "./migrations" });
@@ -27,6 +29,10 @@ export default Cloudflare.Worker(
     const items = makeItems(db);
     // Cloudflare Images: resizes pictures for the feed, stories and share cards (Sharp under `alchemy dev`).
     const images = yield* Cloudflare.Images.Images("IMAGES");
+    // Workers AI writes the carousels. JSON mode keeps the reply to the schema the validator expects.
+    const ai = yield* Cloudflare.Workers.AI();
+    const run: Run<RuntimeContext> = (messages) =>
+      ai.run(MODEL, { messages, response_format: { type: "json_schema", json_schema: SCHEMA }, max_tokens: 900, temperature: 0.3 });
 
     // Restock the line every 30 minutes.
     yield* Cloudflare.Workers.cron("*/30 * * * *", () =>
@@ -46,6 +52,11 @@ export default Cloudflare.Worker(
     // Link health, offset from the other two so each run has its own subrequest budget.
     yield* Cloudflare.Workers.cron("8-59/10 * * * *", () =>
       checkLinks(items).pipe(Effect.tap((r) => Effect.log(`links: checked ${r.checked}, ok ${r.ok}, moved ${r.moved}, dead ${r.dead}, unsure ${r.unsure}`))),
+    );
+
+    // Carousels, a few per run, between the other jobs.
+    yield* Cloudflare.Workers.cron("2-59/10 * * * *", () =>
+      makeCarousels(items, run).pipe(Effect.tap((r) => Effect.log(`carousels: tried ${r.tried}, made ${r.made}, none ${r.none}, retry ${r.retry}${r.notes.length ? ` · ${r.notes.join(" | ")}` : ""}`))),
     );
 
     return {
@@ -70,6 +81,9 @@ export default Cloudflare.Worker(
         if (url.pathname === "/__links" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) {
           return yield* HttpServerResponse.json(yield* checkLinks(items));
         }
+        if (url.pathname === "/__carousels" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) {
+          return yield* HttpServerResponse.json(yield* makeCarousels(items, run, Number(url.searchParams.get("n")) || 2));
+        }
 
         const pending: Promise<unknown>[] = [];
         const render = isImagePath(url.pathname) ? serveImage(req, items, images.raw) : route(req, items);
@@ -84,5 +98,5 @@ export default Cloudflare.Worker(
         ),
       ),
     };
-  }).pipe(Effect.provide([Cloudflare.D1.QueryDatabaseBinding, Cloudflare.Images.ImagesBinding, Cloudflare.Workers.CronEventSourceLive])),
+  }).pipe(Effect.provide([Cloudflare.D1.QueryDatabaseBinding, Cloudflare.Images.ImagesBinding, Cloudflare.Workers.AIBinding, Cloudflare.Workers.CronEventSourceLive])),
 );

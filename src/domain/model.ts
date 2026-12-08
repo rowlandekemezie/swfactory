@@ -26,6 +26,25 @@ export interface Item {
   image?: ItemImage | null;
   /** The link failed two checks in a row: the page is gone or now redirects to a home page. */
   dead?: boolean;
+  /** A short explainer written by a model from the source text and checked against it. */
+  slides?: Carousel | null;
+}
+
+export interface Carousel {
+  /** A question the story answers. */
+  hook: string;
+  /** One number from the source, copied as written. */
+  stat: { value: string; label: string } | null;
+  problem: string;
+  steps: string[];
+  result: string;
+  why: string;
+  /** Post text for the timeline. */
+  caption: string;
+  /** What the model read: a paper's abstract, the article itself, or our stored summary. */
+  from: "abstract" | "article" | "summary";
+  model: string;
+  at: number;
 }
 
 export interface ItemImage {

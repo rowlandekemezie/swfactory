@@ -5,6 +5,7 @@ import { classify, isRelevant } from "../domain/classify.ts";
 import type { Item } from "../domain/model.ts";
 import type { Items } from "../db/items.ts";
 import { findPicture, type Target } from "./images.ts";
+import { makeCarousel, type Run } from "./carousel.ts";
 import { checkLink } from "./links.ts";
 import { ALL_SOURCES, type Raw, type Source } from "./sources.ts";
 
@@ -141,3 +142,40 @@ export const checkLinks = (items: Items, budget = 12) =>
     );
     return report;
   }).pipe(Effect.withSpan("ingest.links"));
+
+export interface CarouselReport {
+  tried: number;
+  made: number;
+  none: number;
+  retry: number;
+  notes: string[];
+}
+
+/**
+ * Write carousels for the stories people are most likely to see: the top of the hot feed and the
+ * newest arrivals, a few per run. Each one costs a page fetch and one model call.
+ */
+export const makeCarousels = <R>(items: Items, run: Run<R>, budget = 4) =>
+  Effect.gen(function* () {
+    const hot = yield* items.feed({ limit: 80 });
+    const fresh = yield* items.feed({ sort: "new", limit: 40 });
+    const byId = new Map([...fresh, ...hot].filter((i) => i.kind !== "release").map((i) => [i.id, i]));
+    const due = (yield* items.carouselPending([...byId.keys()])).slice(0, budget);
+    const report: CarouselReport = { tried: 0, made: 0, none: 0, retry: 0, notes: [] };
+    yield* Effect.forEach(
+      due,
+      (id) =>
+        makeCarousel(byId.get(id)!, run).pipe(
+          Effect.flatMap((o) => {
+            report.tried++;
+            if (o.tag === "made") return report.made++, items.setSlides(id, o.carousel);
+            report.notes.push(`${id}: ${o.why}`);
+            if (o.tag === "none") return report.none++, items.setSlides(id, "", o.why);
+            return report.retry++, items.setSlides(id, null, o.why);
+          }),
+          Effect.catch(() => Effect.void),
+        ),
+      { concurrency: 2, discard: true },
+    );
+    return report;
+  }).pipe(Effect.withSpan("ingest.carousels"));

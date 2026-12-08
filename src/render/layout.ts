@@ -10,12 +10,16 @@ export const SITE = {
 };
 
 const NAV: ReadonlyArray<readonly [string, string, IconName]> = [
-  ["/", "Feed", "feed"],
+  ["/", "Home", "home"],
+  ["/explore", "Explore", "compass"],
   ["/reels", "Reels", "reels"],
   ["/learn", "Learn", "book"],
   ["/lab", "Lab", "flask"],
   ["/glossary", "Glossary", "hash"],
+  ["/saved", "Saved", "bookmark"],
 ];
+/** Phones get five tabs; the rest stay one tap away in the palette. */
+const MOBILE = new Set(["/", "/explore", "/reels", "/learn", "/saved"]);
 
 export const LOGO = raw(MARK);
 
@@ -47,7 +51,7 @@ const SPECULATION = JSON.stringify({
 });
 
 /** Inline, render-blocking-free theme boot: avoids a flash of wrong theme. */
-const THEME_BOOT = `try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}`;
+const THEME_BOOT = `document.documentElement.classList.add("js");try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}`;
 
 export const page = (o: PageOpts): string => {
   const title = o.title === SITE.name ? `${SITE.name} — the software factory, daily` : `${o.title} · ${SITE.name}`;
@@ -55,7 +59,7 @@ export const page = (o: PageOpts): string => {
   const url = SITE.origin + o.path;
   const img = o.image?.startsWith("http") ? o.image : (o.origin ?? SITE.origin) + (o.image ?? "/og/default.png");
   const sized = !o.image || o.image.startsWith("/og/");
-  const current = (href: string) => (href === "/" ? o.path === "/" : o.path.startsWith(href));
+  const current = (href: string) => (href === "/" ? o.path === "/" || o.path.startsWith("/i/") : o.path.startsWith(href));
   return (
     "<!doctype html>" +
     html`<html lang="en" class="${o.htmlClass ?? ""}">
@@ -86,16 +90,23 @@ ${o.jsonLd ? raw(`<script type="application/ld+json">${JSON.stringify(o.jsonLd).
 </head>
 <body class="${o.bodyClass ?? ""}">
 <a class="sr" href="#main">Skip to content</a>
-<header class="top"><div class="wrap">
+<div class="app">
+<header class="lnav">
   <a class="logo" href="/" aria-label="swfactory home">${LOGO}<span>swfactory</span></a>
-  <nav class="nav" aria-label="Primary">${NAV.map(([h, l]) => html`<a href="${h}"${raw(current(h) ? ' aria-current="page"' : "")}>${l}</a>`)}</nav>
+  <nav class="lnav-nav" aria-label="Primary">${NAV.map(([h, l, g]) => html`<a href="${h}"${raw(current(h) ? ' aria-current="page"' : "")} title="${l}">${raw(icon(g, 24))}<span>${l}</span></a>`)}</nav>
+  <button class="lnav-cta" type="button" data-palette aria-label="Search and commands">${raw(icon("search", 20))}<span>Search</span><kbd>⌘K</kbd></button>
   <span class="sp"></span>
-  <button class="cmdk" type="button" data-palette aria-label="Search and commands">${raw(icon("search", 15))}<span>Search or jump to…</span><kbd>⌘K</kbd></button>
-  <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme" title="Toggle theme (t)">${raw(icon("theme", 17))}</button>
-</div></header>
-<main id="main">${o.body}</main>
-${o.bodyClass?.includes("reels") ? "" : footer()}
-<nav class="mnav" aria-label="Mobile">${NAV.map(([h, l, g]) => html`<a href="${h}"${raw(current(h) ? ' aria-current="page"' : "")}>${raw(icon(g, 20))}${l}</a>`)}</nav>
+  <button class="lnav-theme" type="button" data-theme-toggle aria-label="Toggle theme" title="Toggle theme (t)">${raw(icon("theme", 22))}<span>Theme</span></button>
+</header>
+<header class="mtop">
+  <a class="logo" href="/" aria-label="swfactory home">${LOGO}<span>swfactory</span></a>
+  <span class="sp"></span>
+  <button class="icon-btn" type="button" data-palette aria-label="Search">${raw(icon("search", 19))}</button>
+  <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle theme">${raw(icon("theme", 19))}</button>
+</header>
+<main id="main">${o.body}${o.bodyClass?.includes("reels") || o.bodyClass?.includes("social") ? "" : footer()}</main>
+</div>
+<nav class="mnav" aria-label="Mobile">${NAV.filter(([h]) => MOBILE.has(h)).map(([h, l, g]) => html`<a href="${h}"${raw(current(h) ? ' aria-current="page"' : "")}>${raw(icon(g, 22))}<span>${l}</span></a>`)}</nav>
 <div class="hovercard" role="tooltip" hidden></div>
 <div class="toast" role="status" aria-live="polite"></div>
 <script type="module" src="${JS_ENTRY}"></script>

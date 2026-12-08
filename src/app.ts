@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import type { Raw } from "./lib/html.ts";
 import { glossary } from "./content/glossary.ts";
 import { SEED } from "./content/seed.ts";
 import { tracks } from "./content/tracks.ts";
@@ -10,6 +11,9 @@ import { BUILD } from "./generated/assets.ts";
 import { imgUrl } from "./img.ts";
 import { page } from "./render/layout.ts";
 import * as P from "./render/pages.ts";
+import * as S from "./render/social.ts";
+import { ART_RE, coverArt, isTopic } from "./render/art.ts";
+import { whoOfSource } from "./render/people.ts";
 import * as T from "./render/text.ts";
 
 /**
@@ -64,28 +68,40 @@ export const route = (req: Request, items: Items) =>
     const url = new URL(req.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const sp = url.searchParams;
-    const html = (title: string, body: ReturnType<typeof P.home>, extra: Partial<Parameters<typeof page>[0]> = {}, status = 200) =>
+    const html = (title: string, body: Raw, extra: Partial<Parameters<typeof page>[0]> = {}, status = 200) =>
       respond(req, page({ title, path, body, origin: url.origin, ...extra }), H_HTML, status);
 
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     yield* ensureSeeded(items);
 
-    // ── feed ──
+    const side = Effect.gen(function* () {
+      const [stats, sources] = yield* Effect.all([items.stats, items.topSources(8)]);
+      return { stats, sources } satisfies S.SideData;
+    });
+    const social = { bodyClass: "social" };
+
+    // ── timeline ──
     if (path === "/") {
-      const q = {
-        kind: parseKind(sp.get("kind")),
-        tag: parseTag(sp.get("tag")),
-        sort: sp.get("sort") === "new" ? ("new" as const) : ("hot" as const),
-        view: sp.get("view") === "cards" ? ("cards" as const) : ("list" as const),
-      };
-      const list = yield* items.feed({ ...q, limit: 60 });
+      const src = sp.getAll("src").filter(Boolean).slice(0, 40);
+      const tab: S.Tab = sp.get("following") ? "following" : sp.get("sort") === "new" ? "latest" : "for-you";
+      const q: S.TimelineQ = { tab, kind: parseKind(sp.get("kind")), tag: parseTag(sp.get("tag")), src };
+      const profileOf = tab !== "following" && src.length === 1 ? src[0]! : null;
+      const list = tab === "following" && !src.length ? [] : yield* items.feed({ kind: q.kind, tag: q.tag, sources: src, sort: tab === "for-you" && !profileOf ? "hot" : "new", limit: 60 });
       if (isTerminal(req)) return respond(req, T.terminalHome(list), H_TEXT);
-      const stats = yield* items.stats;
-      const plain = !q.kind && !q.tag && q.view === "list";
-      const figures = plain ? yield* items.figures(10) : [];
-      return html("swfactory", P.home({ items: list, figures, stats, q }), {
-        jsonLd: { "@context": "https://schema.org", "@type": "WebSite", name: "swfactory", url: "https://swfactory.xyz", potentialAction: { "@type": "SearchAction", target: "https://swfactory.xyz/search?q={q}", "query-input": "required name=q" } },
+      const sd = yield* side;
+      const plain = tab === "for-you" && !q.kind && !q.tag && !src.length;
+      const stories = plain ? S.storyGroups(yield* items.recent(48)) : [];
+      const profile = profileOf && list[0] ? { who: whoOfSource(profileOf, list[0]), n: list.length } : undefined;
+      return html(profile ? profile.who.name : "swfactory", S.timeline({ items: list, q, side: sd, stories, profile }), {
+        ...social,
+        noindex: !!src.length && !profile,
+        jsonLd: plain ? { "@context": "https://schema.org", "@type": "WebSite", name: "swfactory", url: "https://swfactory.xyz", potentialAction: { "@type": "SearchAction", target: "https://swfactory.xyz/search?q={q}", "query-input": "required name=q" } } : undefined,
       });
+    }
+    if (path === "/explore") {
+      const tag = parseTag(sp.get("tag"));
+      const list = yield* items.feed({ tag, limit: 60 });
+      return html(tag ? `Explore #${tag}` : "Explore", S.explore(list, tag, yield* side), { ...social, description: "The software factory at a glance: carousels, paper figures and previews." });
     }
     if (path === "/reels") {
       const feed = yield* items.feed({ tag: parseTag(sp.get("tag")), kind: parseKind(sp.get("kind")), limit: 60 });
@@ -101,11 +117,17 @@ export const route = (req: Request, items: Items) =>
       if (!item) return html("Not found", P.notFound(path), { noindex: true }, 404);
       const related = yield* items.related(item);
       const pic = item.image && item.image.kind !== "mark" ? imgUrl(item, 1200, "jpg") : undefined;
-      return html(item.title, P.itemPage(item, related), {
-        description: item.summary.slice(0, 200) || item.title,
+      return html(item.title, S.storyPage(item, related, yield* side), {
+        ...social,
+        description: (item.slides?.caption ?? item.summary).slice(0, 200) || item.title,
         ...(pic ? { image: pic, imageAlt: item.image?.caption ?? item.title } : {}),
         jsonLd: item.kind === "paper" ? { "@context": "https://schema.org", "@type": "ScholarlyArticle", headline: item.title, author: item.author, url: item.url, datePublished: new Date(item.publishedAt).toISOString() } : undefined,
       });
+    }
+    const art = ART_RE.exec(path);
+    if (art) {
+      if (!isTopic(art[1]!)) return respond(req, "Not found", H_TEXT, 404);
+      return respond(req, coverArt(art[1], art[2]!), { "content-type": "image/svg+xml; charset=utf-8" }, 200, "public, max-age=31536000, immutable");
     }
     if (path === "/search") {
       const q = (sp.get("q") ?? "").slice(0, 120);

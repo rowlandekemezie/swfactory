@@ -1,7 +1,7 @@
 import type { QueryDatabaseClient } from "@alchemy.run/cloudflare/D1/QueryDatabase";
 import * as Effect from "effect/Effect";
 import { factoryScore } from "../domain/classify.ts";
-import type { Item, ItemImage, Kind } from "../domain/model.ts";
+import type { Carousel, Item, ItemImage, Kind } from "../domain/model.ts";
 
 interface Row {
   id: string;
@@ -23,7 +23,17 @@ interface Row {
   image_caption?: string | null;
   image_credit?: string | null;
   link_fails?: number | null;
+  slides?: string | null;
 }
+
+const parseSlides = (s: string | null | undefined): Carousel | null => {
+  if (!s) return null;
+  try {
+    return JSON.parse(s) as Carousel;
+  } catch {
+    return null;
+  }
+};
 
 /** `generic` marks a site-wide default preview: remembered so it is never picked again, never shown. */
 const SHOWN = new Set(["figure", "og", "mark"]);
@@ -45,6 +55,7 @@ const toItem = (r: Row): Item => ({
   discussUrl: r.discuss_url,
   image: r.image && SHOWN.has(r.image_kind ?? "") ? { url: r.image, kind: r.image_kind as ItemImage["kind"], caption: r.image_caption ?? null, credit: r.image_credit ?? null } : null,
   dead: (r.link_fails ?? 0) >= 2,
+  slides: parseSlides(r.slides),
 });
 
 /** Lists never show a story whose link is gone; its page stays reachable by direct link. */
@@ -69,13 +80,15 @@ const rank = (items: Item[], now = Date.now()): Ranked[] => {
 };
 
 const BASE_COLS = "id, kind, title, url, source, author, summary, tags, published_at, ingested_at, relevance, points, comments, discuss_url";
-const COLS = `${BASE_COLS}, image, image_kind, image_caption, image_credit, link_fails`;
+const COLS = `${BASE_COLS}, image, image_kind, image_caption, image_credit, link_fails, slides`;
 
 export interface FeedQuery {
   kind?: Kind | undefined;
   tag?: string | undefined;
   sort?: "hot" | "new" | undefined;
   limit?: number | undefined;
+  /** Only these sources (the Following tab). */
+  sources?: string[] | undefined;
 }
 
 export const makeItems = (db: QueryDatabaseClient) => {
@@ -85,6 +98,7 @@ export const makeItems = (db: QueryDatabaseClient) => {
       const binds: unknown[] = [];
       if (q.kind) where.push("kind = ?"), binds.push(q.kind);
       if (q.tag) where.push("EXISTS (SELECT 1 FROM json_each(items.tags) WHERE value = ?)"), binds.push(q.tag);
+      if (q.sources?.length) where.push(`source IN (${q.sources.map(() => "?").join(",")})`), binds.push(...q.sources);
       const sql = `SELECT ${COLS} FROM items WHERE ${where.join(" AND ")} ORDER BY published_at DESC LIMIT ?`;
       const res = yield* db
         .prepare(sql)
@@ -176,11 +190,24 @@ export const makeItems = (db: QueryDatabaseClient) => {
       .bind(Date.now() - 7 * 864e5)
       .first<{ n: number }>();
     const last = yield* db.prepare("SELECT max(finished_at) AS t FROM ingest_runs").first<{ t: number | null }>();
+    const day = yield* db
+      .prepare(`SELECT count(*) AS n, count(DISTINCT source) AS s FROM items WHERE published_at > ? AND ${LIVE}`)
+      .bind(Date.now() - 864e5)
+      .first<{ n: number; s: number }>();
+    const carousels = yield* db.prepare(`SELECT count(*) AS n FROM items WHERE slides LIKE '{%' AND ${LIVE}`).first<{ n: number }>();
+    const weekTags = yield* db
+      .prepare(`SELECT value AS tag, count(*) AS n FROM items, json_each(items.tags) WHERE published_at > ? AND ${LIVE} GROUP BY value ORDER BY n DESC LIMIT 6`)
+      .bind(Date.now() - 7 * 864e5)
+      .all<{ tag: string; n: number }>();
     return {
       kinds: Object.fromEntries(kinds.results.map((k) => [k.kind, k.n])) as Partial<Record<Kind, number>>,
       tags: tags.results,
       week: week?.n ?? 0,
       lastIngest: last?.t ?? null,
+      day: day?.n ?? 0,
+      daySources: day?.s ?? 0,
+      carousels: carousels?.n ?? 0,
+      weekTags: weekTags.results,
     };
   });
 
@@ -268,7 +295,48 @@ export const makeItems = (db: QueryDatabaseClient) => {
       .bind(v.status, now, v.moved, v.dead ? 1 : 0, id)
       .run();
 
-  return { feed, get, search, related, upsertAll, count, stats, runs, recordRun, pruneRuns, picturePending, setPicture, deferPicture, dropSharedPreviews, pictureOf, figures, linkPending, setLink };
+  /** Live items from the last `hours`, newest first: the raw material for the stories tray. */
+  const recent = (hours: number, limit = 120) =>
+    db
+      .prepare(`SELECT ${COLS} FROM items WHERE published_at > ? AND ${LIVE} ORDER BY published_at DESC LIMIT ?`)
+      .bind(Date.now() - hours * 3_600_000, limit)
+      .all<Row>()
+      .pipe(Effect.map((r) => r.results.map((row) => ({ ...toItem(row), score: factoryScore(toItem(row)) }))));
+
+  /** The busiest sources of the last month, for "sources to follow". */
+  const topSources = (limit = 8) =>
+    db
+      .prepare(`SELECT source, kind, min(url) AS url, count(*) AS n, max(published_at) AS last FROM items WHERE published_at > ? AND ${LIVE} GROUP BY source ORDER BY n DESC LIMIT ?`)
+      .bind(Date.now() - 30 * 864e5, limit)
+      .all<{ source: string; kind: Kind; url: string; n: number; last: number }>()
+      .pipe(Effect.map((r) => r.results));
+
+  /** Whether any story links to this GitHub account: we only serve avatars for owners we list. */
+  const linksToOwner = (login: string) =>
+    db
+      .prepare("SELECT 1 AS y FROM items WHERE url LIKE ? OR url LIKE ? OR source LIKE ? LIMIT 1")
+      .bind(`https://github.com/${login}/%`, `https://${login}.github.io/%`, `${login}/%`)
+      .first<{ y: number }>()
+      .pipe(Effect.map((r) => !!r));
+
+  /** Of these ids, the ones still waiting for a carousel; failed attempts wait an hour. */
+  const carouselPending = (ids: string[], now = Date.now()) =>
+    ids.length === 0
+      ? Effect.succeed([] as string[])
+      : db
+          .prepare(`SELECT id FROM items WHERE id IN (${ids.map(() => "?").join(",")}) AND slides IS NULL AND (slides_at IS NULL OR slides_at < ?)`)
+          .bind(...ids, now - 3_600_000)
+          .all<{ id: string }>()
+          .pipe(Effect.map((r) => new Set(r.results.map((x) => x.id))), Effect.map((s) => ids.filter((id) => s.has(id))));
+
+  /** Store a carousel, or '' with the reason it was not made; `null` only records the attempt. */
+  const setSlides = (id: string, c: Carousel | "" | null, note: string | null = null) =>
+    db
+      .prepare("UPDATE items SET slides = CASE WHEN ? IS NULL THEN slides ELSE ? END, slides_at = ?, slides_note = ? WHERE id = ?")
+      .bind(c === null ? null : 1, c === null ? null : c === "" ? "" : JSON.stringify(c), Date.now(), note, id)
+      .run();
+
+  return { feed, get, search, related, upsertAll, count, stats, runs, recordRun, pruneRuns, picturePending, setPicture, deferPicture, dropSharedPreviews, pictureOf, figures, linkPending, setLink, recent, topSources, linksToOwner, carouselPending, setSlides };
 };
 
 export type Items = ReturnType<typeof makeItems>;
