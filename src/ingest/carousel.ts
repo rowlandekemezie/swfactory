@@ -12,8 +12,15 @@ import { blocks, decodeEntities, text } from "./xml.ts";
  * must not repeat the title. A carousel that fails is not shown; the post falls back
  * to its picture or plain text.
  */
-/** Tried in order: the first writes better slides, the second is the fallback if its call fails. */
-export const MODELS = ["@cf/moonshotai/kimi-k2.5", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"] as const;
+/**
+ * Tried in order until one answers. DeepSeek V4.1 Flash needs the Workers Paid plan;
+ * Gemma 4 runs on any plan. Each turns its thinking pass off: the slides need none.
+ * Llama 3.3 is deliberately not here: its slides were too loose to publish.
+ */
+export const MODELS: ReadonlyArray<{ id: string; opts: Record<string, unknown> }> = [
+  { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1017", opts: { reasoning_effort: "none" } },
+  { id: "@cf/google/gemma-4-26b-a4b-it", opts: { chat_template_kwargs: { enable_thinking: false } } },
+];
 /** Sponsor mail, job posts and event plugs have nothing to explain. */
 const PROMO = /\b(sponsors?(-only)?|newsletter|giveaway|webinar|we'?re hiring|job openings?|meetup)\b/i;
 const UA = "Mozilla/5.0 (compatible; swfactory.xyz-carousels/1.0; +https://swfactory.xyz/about)";
@@ -200,7 +207,7 @@ export const makeCarousel = <R>(i: Pick<Item, "id" | "kind" | "title" | "url" | 
     const src = yield* sourceText(i);
     if (!src) return { tag: "none", why: "thin-source" } as const;
     const out = yield* run(prompt(i, src)).pipe(Effect.result);
-    if (out._tag === "Failure") return { tag: "retry", why: `model ${String((out.failure as { message?: string })?.message ?? out.failure).slice(0, 120)}` } as const;
+    if (out._tag === "Failure") return { tag: "retry", why: `model ${String((out.failure as { message?: string })?.message ?? out.failure).slice(0, 320)}` } as const;
     const { model, output, note } = out.success;
     const res = replyBody(output);
     let parsed: unknown = res;

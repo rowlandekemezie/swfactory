@@ -31,25 +31,26 @@ export default Cloudflare.Worker(
     const images = yield* Cloudflare.Images.Images("IMAGES");
     // Workers AI writes the carousels. JSON mode keeps the reply to the schema the validator expects.
     const ai = yield* Cloudflare.Workers.AI();
-    // The first model writes better slides; if its call fails, the next one answers and the reason is kept.
-    const call = (model: string, messages: Parameters<Run>[0]) =>
-      ai.run(model as keyof AiModels, {
+    // Models are tried in order; the reasons earlier ones were skipped travel with the reply.
+    const call = (m: (typeof MODELS)[number], messages: Parameters<Run>[0]) =>
+      ai.run(m.id as keyof AiModels, {
         messages,
         response_format: { type: "json_schema", json_schema: SCHEMA },
-        max_tokens: 3000,
+        max_tokens: 1500,
         temperature: 0.3,
-        // Kimi K2.5 answers without a thinking pass when asked; the slides need none.
-        ...(model.includes("kimi") ? { chat_template_kwargs: { thinking: false } } : {}),
+        ...m.opts,
       } as never);
-    const run: Run<RuntimeContext> = (messages) =>
-      call(MODELS[0], messages).pipe(
-        Effect.map((output) => ({ model: MODELS[0], output })),
-        Effect.catch((e) =>
-          call(MODELS[1], messages).pipe(
-            Effect.map((output) => ({ model: MODELS[1], output, note: `${MODELS[0].split("/").pop()} failed: ${String((e as { message?: string })?.message ?? e).slice(0, 160)}` })),
-          ),
-        ),
-      );
+    const run: Run<RuntimeContext> = (messages) => {
+      const attempt = (k: number, skipped: string[]): ReturnType<Run<RuntimeContext>> =>
+        call(MODELS[k]!, messages).pipe(
+          Effect.map((output) => ({ model: MODELS[k]!.id, output, ...(skipped.length ? { note: skipped.join("; ") } : {}) })),
+          Effect.catch((e) => {
+            const why = `${MODELS[k]!.id.split("/").pop()}: ${String((e as { message?: string })?.message ?? e).slice(0, 140)}`;
+            return k + 1 < MODELS.length ? attempt(k + 1, [...skipped, why]) : Effect.fail(new Error([...skipped, why].join("; ")));
+          }),
+        );
+      return attempt(0, []);
+    };
 
     // Restock the line every 30 minutes.
     yield* Cloudflare.Workers.cron("*/30 * * * *", () =>
