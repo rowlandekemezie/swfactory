@@ -138,15 +138,12 @@ export const hn: Source[] = HN_QUERIES.map(([q, min]) => ({
 /**
  * Every Bluesky profile publishes its posts at bsky.app/profile/<handle>/rss, no sign-in needed.
  * (Search needs a signed-in account, so it isn't used.) Each post passes the relevance gate,
- * so only the agent talk gets through.
+ * so only the agent talk gets through. A handle that 404s or posts nothing shows up on /status.
  */
 export const BSKY_PEOPLE: ReadonlyArray<[name: string, handle: string]> = [
   ["Simon Willison", "simonwillison.net"],
   ["Armin Ronacher", "mitsuhiko.at"],
   ["Tim Kellogg", "timkellogg.me"],
-  ["swyx", "swyx.io"],
-  ["Addy Osmani", "addyosmani.com"],
-  ["Mitchell Hashimoto", "mitchellh.com"],
 ];
 
 /** Posts older than this are someone else's news by now. */
