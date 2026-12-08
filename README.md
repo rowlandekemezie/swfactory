@@ -176,4 +176,6 @@ Issues and pull requests are welcome. Good first changes:
 
 Run `bun run typecheck && bun test` before you open a pull request.
 
-<sub>The display font, Newsreader, is licensed under the SIL Open Font License; see `public/fonts/OFL-Newsreader.txt`.</sub>
+## License
+
+[MIT](LICENSE). The display font, Newsreader, is under the SIL Open Font License; see `public/fonts/OFL-Newsreader.txt`.
