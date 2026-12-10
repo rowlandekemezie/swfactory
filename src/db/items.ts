@@ -2,6 +2,7 @@ import type { QueryDatabaseClient } from "@alchemy.run/cloudflare/D1/QueryDataba
 import * as Effect from "effect/Effect";
 import { factoryScore } from "../domain/classify.ts";
 import type { Carousel, Item, ItemImage, Kind } from "../domain/model.ts";
+import { rehome, type Stored } from "../ingest/identity.ts";
 
 interface Row {
   id: string;
@@ -57,6 +58,9 @@ const toItem = (r: Row): Item => ({
   dead: (r.link_fails ?? 0) >= 2,
   slides: parseSlides(r.slides),
 });
+
+const chunks = <T>(xs: ReadonlyArray<T>, n: number): T[][] =>
+  Array.from({ length: Math.ceil(xs.length / n) }, (_, k) => xs.slice(k * n, k * n + n));
 
 /** Lists never show a story whose link is gone; its page stays reachable by direct link. */
 const LIVE = "items.link_fails < 2";
@@ -159,10 +163,44 @@ export const makeItems = (db: QueryDatabaseClient) => {
           .all<Row>()
           .pipe(Effect.map((r) => r.results.map((row) => ({ ...toItem(row), score: factoryScore(toItem(row)) }))));
 
-  const upsertAll = (items: ReadonlyArray<Item>) =>
-    items.length === 0
+  /** D1 takes at most 100 bound values per statement. */
+  const known = (ids: ReadonlyArray<string>) =>
+    Effect.forEach(chunks(ids, 90), (part) =>
+      db
+        .prepare(`SELECT id FROM items WHERE id IN (${part.map(() => "?").join(",")})`)
+        .bind(...part)
+        .all<{ id: string }>()
+        .pipe(Effect.map((r) => r.results.map((x) => x.id))),
+    ).pipe(Effect.map((r) => new Set(r.flat())));
+
+  /** New RSS ids that are really a post we already have at an older address get that post's id (see `rehome`). */
+  const settle = (items: ReadonlyArray<Item>) =>
+    Effect.gen(function* () {
+      const posts = items.filter((i) => i.id.startsWith("rss:"));
+      if (posts.length === 0) return items;
+      const have = yield* known(posts.map((i) => i.id));
+      const fresh = posts.filter((i) => !have.has(i.id));
+      if (fresh.length === 0) return items;
+      const times = fresh.map((i) => i.publishedAt);
+      const sources = [...new Set(fresh.map((i) => i.source))];
+      const week = 7 * 864e5;
+      const stored = yield* db
+        .prepare(
+          `SELECT id, source, title, url, published_at AS publishedAt FROM items
+           WHERE kind = 'post' AND published_at BETWEEN ? AND ? AND source IN (${sources.map(() => "?").join(",")})
+           ORDER BY ingested_at`,
+        )
+        .bind(Math.min(...times) - week, Math.max(...times) + week, ...sources)
+        .all<Stored>();
+      const homes = rehome(fresh, stored.results);
+      const settled = new Map(fresh.map((i, n) => [i, homes[n]!]));
+      return items.map((i) => settled.get(i) ?? i);
+    });
+
+  const upsertAll = (incoming: ReadonlyArray<Item>) =>
+    incoming.length === 0
       ? Effect.succeed(0)
-      : db
+      : settle(incoming).pipe(Effect.flatMap((items) => db
           .batch(
             items.map((i) =>
               db
@@ -182,8 +220,8 @@ export const makeItems = (db: QueryDatabaseClient) => {
                   i.publishedAt, i.ingestedAt, i.relevance, i.points, i.comments, i.discussUrl,
                 ),
             ),
-          )
-          .pipe(Effect.map(() => items.length));
+          )),
+          Effect.map(() => incoming.length));
 
   const count = db.prepare("SELECT count(*) AS n FROM items").first<{ n: number }>().pipe(Effect.map((r) => r?.n ?? 0));
 

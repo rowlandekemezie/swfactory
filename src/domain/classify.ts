@@ -52,3 +52,10 @@ export const factoryScore = (item: Pick<Item, "relevance" | "publishedAt" | "poi
 };
 
 export const isRelevant = (c: Classification) => c.relevance >= 3 && c.tags.length > 0;
+
+/**
+ * Does the title alone say it's about AI, agents or code? A thread's body can mention
+ * "agentic coding" in passing ("Ask HN: I'm burned out"), and its huge engagement would
+ * then carry an off-topic story to the top of the feed.
+ */
+export const titleOnTopic = (title: string) => CORE.test(title) || RULES.some((r) => r.re.test(title));

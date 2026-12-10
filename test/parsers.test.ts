@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { classify, factoryScore, isRelevant } from "../src/domain/classify.ts";
+import { classify, factoryScore, isRelevant, titleOnTopic } from "../src/domain/classify.ts";
+import type { Item } from "../src/domain/model.ts";
+import { rehome, urlKey, type Stored } from "../src/ingest/identity.ts";
 import { refine } from "../src/ingest/pipeline.ts";
-import { arxivId, canonicalUrl, parseAinews, parseArxiv, parseBskyProfile, parseFeed, parseGithubReleases, parseHn, releaseSummary, releaseTitle } from "../src/ingest/sources.ts";
+import { arxivId, canonicalUrl, type Raw, parseAinews, parseArxiv, parseBskyProfile, parseFeed, parseGithubReleases, parseHn, releaseSummary, releaseTitle } from "../src/ingest/sources.ts";
 import { whoOf } from "../src/render/people.ts";
 import { decodeEntities, stripHtml } from "../src/ingest/xml.ts";
 
@@ -200,4 +202,62 @@ describe("AINews", () => {
   const feed = (title: string) => `<rss><channel><item><title>${title}</title><link>https://news.smol.ai/issues/26-12-07</link><description>Coding agents and Claude Code dominated AI Twitter.</description><pubDate>Mon, 07 Dec 2026 08:00:00 GMT</pubDate></item></channel></rss>`;
   test("drops the prefix", () => expect(parseAinews(feed("[AINews] Harness engineering goes mainstream"))[0]!.title).toBe("Harness engineering goes mainstream"));
   test("skips quiet days", () => expect(parseAinews(feed("not much happened today"))).toHaveLength(0));
+});
+
+describe("off-topic threads with on-topic bodies", () => {
+  const thread = (title: string, summary: string): Raw => ({
+    id: `hn:${title.length}`, kind: "discussion", title, url: "https://news.ycombinator.com/item?id=1", source: "Hacker News",
+    author: "pg", summary, publishedAt: Date.now(), points: 1110, comments: 617, discussUrl: "https://news.ycombinator.com/item?id=1",
+  });
+  test("a thread whose title is off-topic is dropped, however its body reads", () => {
+    const body = "I lead a team that went all in on agentic coding with Claude Code and coding agents. I'm exhausted.";
+    expect(isRelevant(classify("Ask HN: I'm Burned Out", body))).toBe(true); // the body alone passes...
+    expect(refine([thread("Ask HN: I'm Burned Out", body)])).toHaveLength(0); // ...but the title doesn't
+  });
+  test("a thread about AI and code is kept", () => {
+    const kept = refine([thread("Ask HN: How do you get into a flow state when using AI to code?", "With coding agents and Claude Code running, I lose focus.")]);
+    expect(kept).toHaveLength(1);
+  });
+  test("curated sources skip the title check", () => {
+    expect(refine([{ ...thread("Weekend reading", "Coding agents and their harness, evals and sandboxes."), trusted: true }])).toHaveLength(1);
+  });
+  test("titleOnTopic reads AI, agents and the topic rules", () => {
+    expect(titleOnTopic("Gitbook Breached")).toBe(false);
+    expect(titleOnTopic("Show HN: An MCP server for Postgres")).toBe(true);
+    expect(titleOnTopic("LLMs write my tests now")).toBe(true);
+  });
+});
+
+describe("posts a feed has moved", () => {
+  const post = (id: string, url: string, title = "The State of Agentic Commerce", publishedAt = 1_796_745_000_000): Item => ({
+    id, kind: "post", title, url, source: "Latent Space", author: null, summary: "", tags: ["harness"], publishedAt,
+    ingestedAt: publishedAt, relevance: 4, points: null, comments: null, discussUrl: null,
+  });
+  const stored = (p: Item): Stored => ({ id: p.id, source: p.source, title: p.title, url: p.url, publishedAt: p.publishedAt });
+  const first = post("rss:9u37es", "https://latent.space/p/apify/");
+
+  test("urlKey ignores scheme, www and the trailing slash", () => {
+    expect(urlKey("http://www.latent.space/p/apify/")).toBe(urlKey("https://latent.space/p/apify"));
+    expect(urlKey("https://latent.space/p/apify")).not.toBe(urlKey("https://latent.space/p/apify-2"));
+  });
+  test("the same address under a new id keeps the stored row's id", () => {
+    expect(rehome([post("rss:137hob9", "https://www.latent.space/p/apify")], [stored(first)])[0]!.id).toBe("rss:9u37es");
+  });
+  test("a new slug with the same title and date keeps the stored row's id", () => {
+    expect(rehome([post("rss:new", "https://latent.space/p/state-of-agentic-commerce")], [stored(first)])[0]!.id).toBe("rss:9u37es");
+  });
+  test("a different post is left alone", () => {
+    expect(rehome([post("rss:other", "https://latent.space/p/other", "Another episode")], [stored(first)])[0]!.id).toBe("rss:other");
+  });
+  test("a recurring title weeks apart is a different post", () => {
+    const later = post("rss:later", "https://latent.space/p/quoting-2", first.title, first.publishedAt + 21 * 864e5);
+    expect(rehome([later], [stored(first)])[0]!.id).toBe("rss:later");
+  });
+  test("another source's post with the same title is left alone", () => {
+    expect(rehome([{ ...post("rss:sw", "https://simonwillison.net/x"), source: "Simon Willison" }], [stored(first)])[0]!.id).toBe("rss:sw");
+  });
+  test("a post already stored under its own id is left alone", () => {
+    const both = [stored(first), stored(post("rss:137hob9", "https://latent.space/p/apify/"))];
+    expect(rehome([post("rss:137hob9", "https://latent.space/p/apify/")], both)[0]!.id).toBe("rss:137hob9");
+  });
 });

@@ -1,7 +1,7 @@
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
-import { classify, isRelevant } from "../domain/classify.ts";
+import { classify, isRelevant, titleOnTopic } from "../domain/classify.ts";
 import type { Item } from "../domain/model.ts";
 import type { Items } from "../db/items.ts";
 import { findPicture, type Target } from "./images.ts";
@@ -35,6 +35,8 @@ export const refine = (raws: ReadonlyArray<Raw>, now = Date.now()): Item[] =>
   raws.flatMap((r) => {
     const c = classify(r.title, r.summary);
     if (!r.trusted && !isRelevant(c)) return [];
+    // A discussion's title is what people read and vote on; the body alone can't make it on-topic.
+    if (!r.trusted && r.kind === "discussion" && !titleOnTopic(r.title)) return [];
     const { trusted: _t, ...rest } = r;
     return [{ ...rest, tags: c.tags.length ? c.tags : ["tooling"], relevance: Math.max(c.relevance, r.trusted ? (r.kind === "release" ? 2.5 : 4) : 0), ingestedAt: now }];
   });
