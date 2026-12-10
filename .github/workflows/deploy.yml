@@ -53,5 +53,6 @@ jobs:
         run: bun install --frozen-lockfile
       - if: steps.creds.outputs.ready == 'true'
         run: bun run build
+      # --yes approves the plan: CI has no terminal to ask in, and --no-input alone stops at the prompt.
       - if: steps.creds.outputs.ready == 'true'
-        run: bunx alchemy deploy --stage prod --no-input
+        run: bunx alchemy deploy --stage prod --yes --no-input
