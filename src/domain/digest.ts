@@ -94,16 +94,55 @@ export const creditLine = (i: Item) => {
   return talk ? `${i.source} · ${talk}` : i.source;
 };
 
-/** The line the author replaces with their own take; the draft never speaks for them. */
-export const TAKE = "[your take, in one line]";
+/**
+ * The author's own words, chosen by them: keep them verbatim. Everything else in the
+ * thread is fact (titles, sources, links); the only opinion is the take they write each week.
+ */
+export const OPENER = (range: string) => `this week in AI coding agents (${range}): what swfactory ranked highest, and what I think.`;
+export const CLOSING = (origin: string) => `the rest of the week, ranked: ${origin}/week\n\nwhat did I miss?`;
 
-/** A thread: an opener for the author's take, one reply per story with its link, then the rest of the week. */
+/** The line the author replaces with their own take; the draft never speaks for them. */
+export const TAKE = "[your take]";
+
+/** A thread: the opener and the author's take, one reply per story with its link, then the rest of the week. */
 export const draftThread = (picks: ReadonlyArray<Item>, now: number, origin: string): string[] => {
-  const opener = `${picks.length} stories on AI coding agents from this week (${weekRange(now)}), one per reply.\n\n${TAKE}`;
   const replies = picks.map((p, k) => {
     const tail = `\n${creditLine(p)}\n${p.url}`;
     const head = `${k + 1}/ `;
     return `${head}${clip(p.title, X_LIMIT - xLength(head + tail))}${tail}`;
   });
-  return [opener, ...replies, `The rest of the week, ranked: ${origin}/week`];
+  return [`${OPENER(weekRange(now))}\n\n${TAKE}`, ...replies, CLOSING(origin)];
+};
+
+/** One sentence of what a story says, for the author to react to; never posted. */
+const gist = (i: Item) => {
+  const s = i.summary.replace(/\s+/g, " ").trim();
+  if (!s) return "";
+  const first = /^(.{40,220}?[.!?])(\s|$)/.exec(s)?.[1] ?? s;
+  return first.length > 220 ? `${first.slice(0, 219).trimEnd()}…` : first;
+};
+
+/**
+ * The private brief sent to the author: what each pick says, one question to start the
+ * take, and the thread with X's character counts. Not served by the site.
+ */
+export const weekBrief = (picks: ReadonlyArray<Item>, now: number, origin: string) => {
+  const range = weekRange(now);
+  if (!picks.length) return `swfactory, ${range}: a quiet week, nothing to post.\n`;
+  const posts = draftThread(picks, now, origin);
+  return [
+    `swfactory, the week of ${range}`,
+    "",
+    `Your take goes in post 1, in your words. To start: what's your take on "${picks[0]!.title}"${/[?!.]$/.test(picks[0]!.title) ? "" : "?"}`,
+    "",
+    "The picks (the notes under each are for you, not for posting):",
+    ...picks.flatMap((p, k) => [`${k + 1}. ${p.title}`, `   ${creditLine(p)} · ${p.url}`, ...(gist(p) ? [`   ${gist(p)}`] : [])]),
+    "",
+    `The thread (X counts every link as 23 characters):`,
+    ...posts.map((t, k) => {
+      const n = xLength(t);
+      return `\n--- ${k + 1} of ${posts.length} · ${n}/${X_LIMIT}${n > X_LIMIT ? " TOO LONG" : ""}\n${t}`;
+    }),
+    "",
+  ].join("\n");
 };

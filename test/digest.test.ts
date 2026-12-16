@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { factoryScore, strength, titleNamesTopic, titleOnTopic } from "../src/domain/classify.ts";
-import { draftThread, TAKE, weekRange, weekRest, weekScore, weekTop, xLength } from "../src/domain/digest.ts";
+import { CLOSING, draftThread, OPENER, TAKE, weekBrief, weekRange, weekRest, weekScore, weekTop, xLength } from "../src/domain/digest.ts";
 import type { Item } from "../src/domain/model.ts";
 
 const NOW = Date.UTC(2026, 11, 16, 9);
@@ -79,11 +79,24 @@ describe("the draft thread", () => {
   ];
   const posts = draftThread(picks, NOW, "https://swfactory.org");
 
-  test("an opener with the author's take, one reply per story, then the rest of the week", () => {
+  test("the author's opener and closing, verbatim, around one reply per story", () => {
     expect(posts).toHaveLength(picks.length + 2);
-    expect(posts[0]).toContain(TAKE);
-    expect(posts[0]).toContain("3 stories");
-    expect(posts.at(-1)).toBe("The rest of the week, ranked: https://swfactory.org/week");
+    expect(posts[0]).toBe(`this week in AI coding agents (Dec 9–16): what swfactory ranked highest, and what I think.\n\n${TAKE}`);
+    expect(posts[0]!.startsWith(OPENER("Dec 9–16"))).toBe(true);
+    expect(posts.at(-1)).toBe(CLOSING("https://swfactory.org"));
+    expect(posts.at(-1)).toBe("the rest of the week, ranked: https://swfactory.org/week\n\nwhat did I miss?");
+  });
+  test("the brief: notes to react to, one question, and the thread with counts", () => {
+    const withGist = [{ ...picks[0]!, summary: "A Hacker News poster asks why Anthropic has not released a software factory. Many teams build their own." }, ...picks.slice(1)];
+    const brief = weekBrief(withGist, NOW, "https://swfactory.org");
+    expect(brief).toContain(`what's your take on "Ask HN: Why doesn't Anthropic ship a software factory?"\n`); // no "?"?
+    const plain = weekBrief([{ ...picks[0]!, title: "Hinge: long-horizon agents" }], NOW, "https://swfactory.org");
+    expect(plain).toContain(`what's your take on "Hinge: long-horizon agents"?\n`);
+    expect(brief).toContain("   A Hacker News poster asks why Anthropic has not released a software factory.");
+    expect(brief).not.toContain("Many teams build their own"); // one sentence, not the whole summary
+    expect(brief).toContain(`--- 1 of ${picks.length + 2} · `);
+    expect(brief).not.toContain("TOO LONG");
+    expect(weekBrief([], NOW, "https://swfactory.org")).toContain("a quiet week");
   });
   test("each reply carries its link and where it came from", () => {
     expect(posts[1]).toContain("https://news.ycombinator.com/item?id=50859956");

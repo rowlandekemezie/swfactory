@@ -43,16 +43,7 @@ export const terminalWeek = (picks: Ranked[], rest: Ranked[], range: string) =>
       `        ${A.d}${i.url}${A.r}`,
     ]),
     "",
-    `${A.g}  draft${A.r}   curl ${SITE.domain}/week.txt`,
     `${A.g}  json${A.r}    curl ${SITE.domain}/api/week.json`,
-    "",
-  ].join("\n");
-
-/** The X thread as plain text to copy from, one post per block, with X's character count. */
-export const weekDraft = (posts: ReadonlyArray<{ text: string; length: number }>, range: string) =>
-  [
-    `Draft thread for X, ${range}. Replace the [bracketed] line with your own take; links count as 23 characters.`,
-    ...posts.map((p, n) => `\n--- ${n + 1} of ${posts.length} · ${p.length}/280${p.length > 280 ? " TOO LONG" : ""}\n${p.text}`),
     "",
   ].join("\n");
 
