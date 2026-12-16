@@ -23,12 +23,18 @@ const byStrength = <T extends Item>(items: ReadonlyArray<T>) =>
  * post we also carry), and no Bluesky posts, whose "title" is the post and reads badly as a headline.
  * A thread also needs a title that names the topic outright (`titleNamesTopic`).
  */
+/**
+ * A thread makes the week only if its title names the topic outright; the ingest gate is looser.
+ * A Bluesky post's "title" is the post itself, so the title rule doesn't apply to it.
+ */
+const namesTopic = (i: Item) => i.kind !== "discussion" || i.id.startsWith("bsky:") || titleNamesTopic(i.title);
+
 export const weekTop = <T extends Item>(items: ReadonlyArray<T>, now: number, n = 5): T[] => {
   const kinds = new Map<string, number>();
   const repos = new Set<string>();
   const links = new Set<string>();
   const picks: T[] = [];
-  const headline = (i: T) => !i.id.startsWith("bsky:") && (i.kind !== "discussion" || titleNamesTopic(i.title));
+  const headline = (i: T) => !i.id.startsWith("bsky:") && namesTopic(i);
   for (const i of byStrength(items.filter((i) => inWeek(i, now) && headline(i)))) {
     if (picks.length === n) break;
     const key = urlKey(i.url);
@@ -44,7 +50,7 @@ export const weekTop = <T extends Item>(items: ReadonlyArray<T>, now: number, n 
 /** Everything else from the week, strongest first. */
 export const weekRest = <T extends Item>(items: ReadonlyArray<T>, picks: ReadonlyArray<T>, now: number, n = 20): T[] => {
   const taken = new Set(picks.map((p) => p.id));
-  return byStrength(items.filter((i) => inWeek(i, now) && !taken.has(i.id))).slice(0, n);
+  return byStrength(items.filter((i) => inWeek(i, now) && !taken.has(i.id) && namesTopic(i))).slice(0, n);
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

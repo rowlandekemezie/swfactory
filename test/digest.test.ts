@@ -47,11 +47,11 @@ describe("the week's top stories", () => {
     expect(weekTop([sky], NOW)).toHaveLength(0);
     expect(weekRest([sky], [], NOW)).toHaveLength(1); // still listed with the rest of the week
   });
-  test("a thread's title has to name the topic outright to headline", () => {
+  test("a thread's title has to name the topic outright to make the week", () => {
     const toy = item({ kind: "discussion", source: "Hacker News", title: "Show HN: RDUI – Reaction Diffusion Sandbox (WebGPU)", relevance: 7, points: 25, comments: 4 });
     expect(titleOnTopic(toy.title)).toBe(true); // "sandbox" lets it into the feed...
     expect(weekTop([toy], NOW)).toHaveLength(0); // ...but not into the top five
-    expect(weekRest([toy], [], NOW)).toHaveLength(1);
+    expect(weekRest([toy], [], NOW)).toHaveLength(0); // ...or the rest of the week
   });
   test("titleNamesTopic: AI, agents, code, model names and words that mean one thing here", () => {
     for (const t of ["The State of Context Engineering", "Benchmarking Opus 5 on SlopCodeBench", "Ask HN: Why doesn't Anthropic ship a software factory?", "Show HN: An MCP server for Postgres", "LLMs write my tests now"])
