@@ -1,0 +1,109 @@
+import { urlKey } from "../ingest/identity.ts";
+import { strength, titleNamesTopic } from "./classify.ts";
+import type { Item } from "./model.ts";
+
+/**
+ * The week: the strongest stories of the last seven days, and a draft thread for X that
+ * the author edits and posts. Picking is mechanical; the opinion is left to a person.
+ */
+export const WEEK_MS = 7 * 864e5;
+
+/** The factory score without the freshness decay, so Monday's story competes with Sunday's. 0..99. */
+export const weekScore = (i: Pick<Item, "relevance" | "points" | "comments" | "kind">) => Math.round(Math.min(99, strength(i) * 6));
+
+const inWeek = (i: Item, now: number) => i.publishedAt > now - WEEK_MS && i.publishedAt <= now;
+
+/** Strongest first; ties go to the newer story. */
+const byStrength = <T extends Item>(items: ReadonlyArray<T>) =>
+  items.map((i) => ({ i, s: strength(i) })).sort((a, b) => b.s - a.s || b.i.publishedAt - a.i.publishedAt).map((x) => x.i);
+
+/**
+ * The week's top stories, with some spread: at most two of each kind (papers outscore
+ * everything on keywords alone), one release per repo, each link once (an HN thread about a
+ * post we also carry), and no Bluesky posts, whose "title" is the post and reads badly as a headline.
+ * A thread also needs a title that names the topic outright (`titleNamesTopic`).
+ */
+export const weekTop = <T extends Item>(items: ReadonlyArray<T>, now: number, n = 5): T[] => {
+  const kinds = new Map<string, number>();
+  const repos = new Set<string>();
+  const links = new Set<string>();
+  const picks: T[] = [];
+  const headline = (i: T) => !i.id.startsWith("bsky:") && (i.kind !== "discussion" || titleNamesTopic(i.title));
+  for (const i of byStrength(items.filter((i) => inWeek(i, now) && headline(i)))) {
+    if (picks.length === n) break;
+    const key = urlKey(i.url);
+    if (links.has(key) || (kinds.get(i.kind) ?? 0) >= 2 || (i.kind === "release" && repos.has(i.source))) continue;
+    links.add(key);
+    kinds.set(i.kind, (kinds.get(i.kind) ?? 0) + 1);
+    if (i.kind === "release") repos.add(i.source);
+    picks.push(i);
+  }
+  return picks;
+};
+
+/** Everything else from the week, strongest first. */
+export const weekRest = <T extends Item>(items: ReadonlyArray<T>, picks: ReadonlyArray<T>, now: number, n = 20): T[] => {
+  const taken = new Set(picks.map((p) => p.id));
+  return byStrength(items.filter((i) => inWeek(i, now) && !taken.has(i.id))).slice(0, n);
+};
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Dec 9–16", or "Nov 28 – Dec 5" across a month (UTC). */
+export const weekRange = (now: number) => {
+  const a = new Date(now - WEEK_MS);
+  const b = new Date(now);
+  const day = (d: Date) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  return a.getUTCMonth() === b.getUTCMonth() ? `${day(a)}–${b.getUTCDate()}` : `${day(a)} – ${day(b)}`;
+};
+
+/**
+ * A post's length as X counts it: every link is 23, Latin text and common punctuation 1 per
+ * character, everything else (emoji, CJK, "…") 2. Close to X's own counter, not identical.
+ */
+export const xLength = (s: string) => {
+  let n = 0;
+  for (const ch of s.replace(/https?:\/\/\S+/g, "x".repeat(23))) {
+    const c = ch.codePointAt(0)!;
+    if (c === 0xfe0f) continue; // emoji presentation selector: part of the emoji before it
+    n += c <= 0x10ff || (c >= 0x2000 && c <= 0x200d) || (c >= 0x2010 && c <= 0x201f) || (c >= 0x2032 && c <= 0x2037) ? 1 : 2;
+  }
+  return n;
+};
+
+export const X_LIMIT = 280;
+
+/** Cut `s` to fit `max` as X counts it, ending in an ellipsis when cut. */
+const clip = (s: string, max: number) => {
+  if (xLength(s) <= max) return s;
+  let out = "";
+  for (const ch of s) {
+    if (xLength(`${out}${ch}…`) > max) break;
+    out += ch;
+  }
+  return `${out.trimEnd()}…`;
+};
+
+const n = (x: number) => x.toLocaleString("en-US");
+
+/** Where a story came from, as one line: "Hacker News · 110 points, 142 comments". */
+export const creditLine = (i: Item) => {
+  if (i.kind === "paper") return "arXiv paper";
+  if (i.kind === "release") return `${i.source} release`;
+  const talk = [i.points != null ? `${n(i.points)} points` : "", i.comments != null ? `${n(i.comments)} comments` : ""].filter(Boolean).join(", ");
+  return talk ? `${i.source} · ${talk}` : i.source;
+};
+
+/** The line the author replaces with their own take; the draft never speaks for them. */
+export const TAKE = "[your take, in one line]";
+
+/** A thread: an opener for the author's take, one reply per story with its link, then the rest of the week. */
+export const draftThread = (picks: ReadonlyArray<Item>, now: number, origin: string): string[] => {
+  const opener = `${picks.length} stories on AI coding agents from this week (${weekRange(now)}), one per reply.\n\n${TAKE}`;
+  const replies = picks.map((p, k) => {
+    const tail = `\n${creditLine(p)}\n${p.url}`;
+    const head = `${k + 1}/ `;
+    return `${head}${clip(p.title, X_LIMIT - xLength(head + tail))}${tail}`;
+  });
+  return [opener, ...replies, `The rest of the week, ranked: ${origin}/week`];
+};

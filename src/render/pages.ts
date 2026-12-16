@@ -303,6 +303,7 @@ export const aboutPage = () => html`<div class="wrap" style="max-width:860px">
       ["/api/items.json?kind=paper&tag=evals&sort=new&limit=20", "Ranked items, filterable by kind, tag and sort"],
       ["/api/items/arxiv%3A2310.06770", "A single item"],
       ["/api/search.json?q=context+compaction", "FTS5 full-text search with snippets"],
+      ["/api/week.json", "The week's top five and the rest, with a draft thread for X. /week.txt has the draft as plain text"],
       ["/api/glossary.json", "All glossary terms"],
       ["/api/tracks.json", "Tracks and lessons (metadata)"],
       ["/feed.xml", "Atom feed of the top of the line"],

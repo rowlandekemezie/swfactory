@@ -42,13 +42,17 @@ export const classify = (title: string, summary: string): Classification => {
 const KIND_WEIGHT: Record<Item["kind"], number> = { paper: 1.1, release: 0.7, discussion: 1, post: 1.05 };
 const HALF_LIFE_H = 96;
 
+/** What a story is worth whatever its age: relevance × engagement × kind. */
+export const strength = (item: Pick<Item, "relevance" | "points" | "comments" | "kind">) => {
+  const engagement = 1 + Math.log10(1 + (item.points ?? 0) + 2 * (item.comments ?? 0)) / 2;
+  return item.relevance * engagement * KIND_WEIGHT[item.kind];
+};
+
 /** "Factory score": relevance × engagement × time decay. 0..100-ish. */
 export const factoryScore = (item: Pick<Item, "relevance" | "publishedAt" | "points" | "comments" | "kind">, now = Date.now()) => {
   const ageH = Math.max(0, (now - item.publishedAt) / 3.6e6);
   const decay = Math.pow(0.5, ageH / HALF_LIFE_H);
-  const engagement = 1 + Math.log10(1 + (item.points ?? 0) + 2 * (item.comments ?? 0)) / 2;
-  const s = item.relevance * engagement * KIND_WEIGHT[item.kind] * (0.25 + 0.75 * decay);
-  return Math.round(Math.min(99, s * 6));
+  return Math.round(Math.min(99, strength(item) * (0.25 + 0.75 * decay) * 6));
 };
 
 export const isRelevant = (c: Classification) => c.relevance >= 3 && c.tags.length > 0;
@@ -59,3 +63,15 @@ export const isRelevant = (c: Classification) => c.relevance >= 3 && c.tags.leng
  * then carry an off-topic story to the top of the feed.
  */
 export const titleOnTopic = (title: string) => CORE.test(title) || RULES.some((r) => r.re.test(title));
+
+/** Rules whose words mean one thing here; "sandbox", "memory" or "CLI" in a title can be about anything. */
+const SPECIFIC = new Set<Topic>(["harness", "factory", "multi-agent", "benchmarks", "mcp"]);
+/** Other title words that only mean one thing here: model names, context engineering, code benchmarks. */
+const UNAMBIGUOUS = /\b(context (engineering|windows?)|opus|sonnet|deepseek|qwen|llama|mistral|copilot|\w*code ?bench)\b/i;
+
+/**
+ * The stricter check for a headline: the title itself names AI, agents or code, or uses a
+ * word that only means one thing here. "Show HN: Reaction Diffusion Sandbox" passes
+ * `titleOnTopic` on "sandbox", which is fine in the feed and wrong in a top five.
+ */
+export const titleNamesTopic = (title: string) => CORE.test(title) || UNAMBIGUOUS.test(title) || RULES.some((r) => SPECIFIC.has(r.topic) && r.re.test(title));

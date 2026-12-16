@@ -3,7 +3,8 @@ import type { Raw } from "./lib/html.ts";
 import { glossary } from "./content/glossary.ts";
 import { SEED } from "./content/seed.ts";
 import { tracks } from "./content/tracks.ts";
-import type { Items } from "./db/items.ts";
+import type { Items, Ranked } from "./db/items.ts";
+import * as D from "./domain/digest.ts";
 import { KINDS, TOPICS, type Kind } from "./domain/model.ts";
 import { refine } from "./ingest/pipeline.ts";
 import { fnv1a } from "./ingest/sources.ts";
@@ -124,6 +125,32 @@ export const route = (req: Request, items: Items) =>
         path: "/explore",
         description: desc,
         jsonLd: LD.graph([LD.webPage("CollectionPage", "/explore", "Explore", desc, { breadcrumb: LD.breadcrumbs([[SITE.name, "/"], ["Explore", "/explore"]]) })]),
+      });
+    }
+    if (path === "/week" || path === "/week.txt" || path === "/api/week.json") {
+      const now = Date.now();
+      const all = yield* items.recent(24 * 7, 1000);
+      const scored = (xs: Ranked[]) => xs.map((i) => ({ ...i, score: D.weekScore(i) }));
+      const picks = scored(D.weekTop(all, now));
+      const rest = scored(D.weekRest(all, picks, now));
+      const range = D.weekRange(now);
+      const draft = D.draftThread(picks, now, SITE.origin).map((text) => ({ text, length: D.xLength(text) }));
+      if (path === "/api/week.json") return json(req, { generatedAt: new Date(now).toISOString(), range, from: new Date(now - D.WEEK_MS).toISOString(), picks, rest, draft });
+      if (path === "/week.txt") return respond(req, T.weekDraft(draft, range), { ...H_TEXT, "x-robots-tag": "noindex" });
+      if (isTerminal(req)) return respond(req, T.terminalWeek(picks, rest, range), H_TEXT);
+      const desc = `The strongest stories on AI coding agents from ${range}: papers, releases, threads and posts, ranked.`;
+      return html("The week", S.weekPage({ picks, rest, range, side: yield* side }), {
+        ...social,
+        description: desc,
+        jsonLd: LD.graph([
+          LD.webPage("CollectionPage", "/week", "The week", desc, {
+            mainEntity: {
+              "@type": "ItemList",
+              itemListOrder: "https://schema.org/ItemListOrderDescending",
+              itemListElement: picks.map((i, n) => ({ "@type": "ListItem", position: n + 1, url: `${SITE.origin}${P.itemHref(i.id)}`, name: i.title })),
+            },
+          }),
+        ]),
       });
     }
     // Reels became the stories viewer and the carousels; keep old links working.

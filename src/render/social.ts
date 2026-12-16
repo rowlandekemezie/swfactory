@@ -288,7 +288,7 @@ export const sideRight = (d: SideData) => html`<aside class="side-r" aria-label=
         <span class="ring" data-n="0/${t.lessons.length}"></span><div><b>${t.title}</b><span>${t.lessons.length} lessons · ${t.lessons.reduce((a, l) => a + l.minutes, 0)} min</span></div></a>`,
     )}</div>
   </section>
-  <nav class="side-foot" aria-label="Site"><a href="/about">About</a><a href="/about#api">API</a><a href="/feed.xml">Atom</a><a href="/llms.txt">llms.txt</a><a href="/status">Status</a><span>Press <kbd>?</kbd> for shortcuts</span></nav>
+  <nav class="side-foot" aria-label="Site"><a href="/week">This week</a><a href="/about">About</a><a href="/about#api">API</a><a href="/feed.xml">Atom</a><a href="/llms.txt">llms.txt</a><a href="/status">Status</a><span>Press <kbd>?</kbd> for shortcuts</span></nav>
 </aside>`;
 
 // ── timeline ─────────────────────────────────────────────────────────────
@@ -384,6 +384,22 @@ export const explore = (items: Ranked[], tag: string | undefined, side: SideData
   </div>
   ${sideRight(side)}
 </div>`;
+
+// ── the week ─────────────────────────────────────────────────────────────
+export const weekPage = (d: { picks: Ranked[]; rest: Ranked[]; range: string; side: SideData }) => {
+  const now = Date.now();
+  return html`<div class="tlp">
+  <div class="tcol">
+    <div class="tl-head"><div class="tl-title"><div><h1>The week</h1><p>${d.range} · the strongest stories of the last seven days</p></div></div></div>
+    ${d.picks.length
+      ? html`<h2 class="tl-sub">Top ${d.picks.length}</h2><div class="posts" data-feed>${d.picks.map((i, n) => post(i, { now, eager: n < 2 }))}</div>`
+      : html`<div class="empty-state"><h2>A quiet week</h2><p><a href="/">Back to the timeline</a></p></div>`}
+    ${d.rest.length ? html`<h2 class="tl-sub">The rest of the week</h2><div class="posts" data-feed>${d.rest.map((i) => post(i, { now }))}</div>` : ""}
+    <p class="tl-end">Ranked by the <a href="/about#ranking">factory score</a> without its freshness decay. The top ${d.picks.length || 5} take at most two of each kind and each link once. <a href="/api/week.json">JSON</a></p>
+  </div>
+  ${sideRight(d.side)}
+</div>`;
+};
 
 // ── a story's own page ───────────────────────────────────────────────────
 export const storyPage = (i: Ranked, related: Ranked[], side: SideData) => {

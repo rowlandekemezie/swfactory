@@ -30,6 +30,32 @@ export const terminalHome = (items: Ranked[]) => {
   return lines.join("\n");
 };
 
+export const terminalWeek = (picks: Ranked[], rest: Ranked[], range: string) =>
+  [
+    "",
+    `${A.y}${A.b}  ▚ the week${A.r}${A.d} — ${range}, strongest first${A.r}`,
+    `${A.d}  ${"─".repeat(64)}${A.r}`,
+    "",
+    ...[...picks, ...rest.slice(0, 10)].flatMap((i, n) => [
+      ...(n === picks.length ? [`${A.d}  the rest of the week${A.r}`, ""] : []),
+      `${A.d}${String(n + 1).padStart(3)}.${A.r} ${A.y}${String(i.score).padStart(2)}${A.r} ${A.c}${GLYPH[i.kind]}${A.r} ${A.b}${i.title}${A.r}`,
+      `        ${A.d}${i.source} · ${ago(i.publishedAt)} ago${A.r}`,
+      `        ${A.d}${i.url}${A.r}`,
+    ]),
+    "",
+    `${A.g}  draft${A.r}   curl ${SITE.domain}/week.txt`,
+    `${A.g}  json${A.r}    curl ${SITE.domain}/api/week.json`,
+    "",
+  ].join("\n");
+
+/** The X thread as plain text to copy from, one post per block, with X's character count. */
+export const weekDraft = (posts: ReadonlyArray<{ text: string; length: number }>, range: string) =>
+  [
+    `Draft thread for X, ${range}. Replace the [bracketed] line with your own take; links count as 23 characters.`,
+    ...posts.map((p, n) => `\n--- ${n + 1} of ${posts.length} · ${p.length}/280${p.length > 280 ? " TOO LONG" : ""}\n${p.text}`),
+    "",
+  ].join("\n");
+
 export const terminalLearn = () =>
   [
     "",
@@ -115,6 +141,7 @@ export const sitemap = (items: ReadonlyArray<Pick<Ranked, "id" | "ingestedAt">>)
   const urls: Array<[path: string, lastmod?: string]> = [
     ["/", newest ? day(newest) : undefined],
     ["/explore", newest ? day(newest) : undefined],
+    ["/week", newest ? day(newest) : undefined],
     ["/learn"], ["/glossary"], ["/lab"], ["/lab/harness"], ["/lab/factory"], ["/about"],
     ...tracks.flatMap((t) => t.lessons.map((l): [string] => [`/learn/${t.slug}/${l.slug}`])),
     ...items.map((i): [string, string] => [itemHref(i.id), day(i.ingestedAt)]),
